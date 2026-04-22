@@ -7,6 +7,7 @@ const ids = {
   tenant: "10111111-1111-4111-8111-111111111111",
   warehouse: "11111111-1111-4111-8111-111111111111",
   owner: "21111111-1111-4111-8111-111111111111",
+  admin: "26111111-1111-4111-8111-111111111111",
   worker: "31111111-1111-4111-8111-111111111111",
   locReceiving: "41111111-1111-4111-8111-111111111111",
   locA101: "51111111-1111-4111-8111-111111111111",
@@ -79,6 +80,7 @@ async function migrate() {
 
 async function seed() {
   const ownerPasswordHash = await bcrypt.hash("demo1234", 10);
+  const adminPasswordHash = await bcrypt.hash("demo1234", 10);
   const workerPasswordHash = await bcrypt.hash("demo1234", 10);
 
   await withTransaction(async (client) => {
@@ -113,8 +115,9 @@ async function seed() {
       `
         INSERT INTO users (id, tenant_id, warehouse_id, full_name, email, password_hash, role, status)
         VALUES
-          ($1, $3, $4, $5, $6, $7, 'owner', 'active'),
-          ($2, $3, $4, $8, $9, $10, 'worker', 'active')
+          ($1, $4, $5, $6, $7, $8, 'owner', 'active'),
+          ($2, $4, $5, $9, $10, $11, 'admin', 'active'),
+          ($3, $4, $5, $12, $13, $14, 'worker', 'active')
         ON CONFLICT (email) DO UPDATE
         SET tenant_id = EXCLUDED.tenant_id,
             full_name = EXCLUDED.full_name,
@@ -126,12 +129,16 @@ async function seed() {
       `,
       [
         ids.owner,
+        ids.admin,
         ids.worker,
         ids.tenant,
         ids.warehouse,
         "Алексей Владельцев",
         "admin@sklad.local",
         ownerPasswordHash,
+        "Мария Администратор",
+        "lead@sklad.local",
+        adminPasswordHash,
         "Ирина Кладовщик",
         "worker@sklad.local",
         workerPasswordHash
@@ -354,6 +361,7 @@ async function seed() {
 
   console.log("Seed completed.");
   console.log("Owner login: admin@sklad.local / demo1234");
+  console.log("Admin login: lead@sklad.local / demo1234");
   console.log("Worker login: worker@sklad.local / demo1234");
 }
 

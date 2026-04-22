@@ -2,8 +2,8 @@ export const openApiSpec = {
   openapi: "3.1.0",
   info: {
     title: "Sklad Start API",
-    version: "0.2.0",
-    description: "Contract skeleton for the current MVP backend surface."
+    version: "0.3.0",
+    description: "Contract skeleton for the current MVP backend surface with auth, RBAC and setup flow."
   },
   servers: [
     {
@@ -33,9 +33,31 @@ export const openApiSpec = {
         security: [{ bearerAuth: [] }]
       }
     },
+    "/api/auth/refresh": {
+      post: {
+        summary: "Refresh access token from secure refresh session"
+      }
+    },
+    "/api/auth/logout": {
+      post: {
+        summary: "Revoke refresh session and logout"
+      }
+    },
+    "/api/setup/state": {
+      get: {
+        summary: "Get tenant first-run setup state",
+        security: [{ bearerAuth: [] }]
+      }
+    },
+    "/api/setup/complete": {
+      post: {
+        summary: "Complete owner first-run wizard",
+        security: [{ bearerAuth: [] }]
+      }
+    },
     "/api/dashboard": {
       get: {
-        summary: "Owner dashboard aggregates",
+        summary: "Owner or admin dashboard aggregates",
         security: [{ bearerAuth: [] }]
       }
     },

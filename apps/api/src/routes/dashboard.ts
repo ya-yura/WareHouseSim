@@ -1,10 +1,10 @@
 import { Router } from "express";
-import { AuthenticatedRequest } from "../auth";
+import { AuthenticatedRequest, requireRole } from "../auth";
 import { query } from "../db";
 
 export const dashboardRouter = Router();
 
-dashboardRouter.get("/", async (req: AuthenticatedRequest, res, next) => {
+dashboardRouter.get("/", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
   try {
     const warehouseId = req.user!.warehouseId;
 

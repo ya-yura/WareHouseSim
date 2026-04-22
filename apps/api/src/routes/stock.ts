@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { AuthenticatedRequest } from "../auth";
+import { AuthenticatedRequest, requireRole } from "../auth";
 import { query } from "../db";
 import { toCsv } from "../utils";
 
@@ -91,7 +91,7 @@ stockRouter.get("/", async (req: AuthenticatedRequest, res, next) => {
   }
 });
 
-stockRouter.get("/export", async (req: AuthenticatedRequest, res, next) => {
+stockRouter.get("/export", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
   try {
     const result = await query<{
       sku_code: string;

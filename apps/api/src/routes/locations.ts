@@ -51,7 +51,7 @@ locationsRouter.get("/", async (req: AuthenticatedRequest, res, next) => {
   }
 });
 
-locationsRouter.post("/", requireRole(["owner"]), async (req: AuthenticatedRequest, res, next) => {
+locationsRouter.post("/", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
   try {
     const body = locationSchema.parse(req.body);
     const result = await withTransaction(async (client) => {

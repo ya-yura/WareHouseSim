@@ -10,6 +10,7 @@ import { integrationsRouter } from "./routes/integrations";
 import { locationsRouter } from "./routes/locations";
 import { operationsRouter } from "./routes/operations";
 import { skusRouter } from "./routes/skus";
+import { setupRouter } from "./routes/setup";
 import { stockRouter } from "./routes/stock";
 import { tasksRouter } from "./routes/tasks";
 import { usersRouter } from "./routes/users";
@@ -20,7 +21,7 @@ const app = express();
 app.use(
   cors({
     origin: config.appOrigin,
-    credentials: false
+    credentials: true
   })
 );
 app.use(express.json({ limit: "2mb" }));
@@ -53,6 +54,7 @@ app.get("/api/openapi.json", (_req, res) => {
 app.use("/api/auth", authRouter);
 app.use("/api", requireAuth);
 app.use("/api/dashboard", dashboardRouter);
+app.use("/api/setup", setupRouter);
 app.use("/api/skus", skusRouter);
 app.use("/api/locations", locationsRouter);
 app.use("/api/users", usersRouter);

@@ -9,48 +9,76 @@ import { TasksPage } from "./pages/TasksPage";
 import { ImportPage } from "./pages/ImportPage";
 import { AuditPage } from "./pages/AuditPage";
 import { WorkerPage } from "./pages/WorkerPage";
-import { useSession } from "./lib/session";
+import { SetupPage } from "./pages/SetupPage";
+import { useSession, getDefaultRoute } from "./lib/session";
+import { Role } from "./lib/api";
 
 function ProtectedRoute({
   children,
-  roles
+  roles,
+  withShell = true
 }: {
   children: ReactNode;
-  roles?: Array<"owner" | "worker">;
+  roles?: Role[];
+  withShell?: boolean;
 }) {
-  const { user } = useSession();
+  const { user, setup, isBootstrapping } = useSession();
+
+  if (isBootstrapping) {
+    return <div className="surface-card empty-state">Поднимаем безопасную сессию...</div>;
+  }
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (user.role === "owner" && setup?.needsSetup && withShell) {
+    return <Navigate to="/setup" replace />;
   }
 
   if (roles && !roles.includes(user.role)) {
-    return <Navigate to={user.role === "worker" ? "/worker" : "/"} replace />;
+    return <Navigate to={getDefaultRoute(user, setup)} replace />;
   }
 
-  return <AppShell>{children}</AppShell>;
+  return withShell ? <AppShell>{children}</AppShell> : <>{children}</>;
 }
 
 function HomeRedirect() {
-  const { user } = useSession();
+  const { user, setup, isBootstrapping } = useSession();
+
+  if (isBootstrapping) {
+    return <div className="surface-card empty-state">Восстанавливаем доступ к складу...</div>;
+  }
 
   if (!user) {
     return <Navigate to="/login" replace />;
   }
 
-  return <Navigate to={user.role === "owner" ? "/" : "/worker"} replace />;
+  return <Navigate to={getDefaultRoute(user, setup)} replace />;
 }
 
 export function App() {
-  const { user } = useSession();
+  const { user, isBootstrapping } = useSession();
+
+  if (isBootstrapping) {
+    return <div className="surface-card empty-state">Восстанавливаем рабочий контур...</div>;
+  }
 
   return (
     <Routes>
       <Route path="/login" element={user ? <HomeRedirect /> : <LoginPage />} />
       <Route
+        path="/setup"
+        element={
+          <ProtectedRoute roles={["owner"]} withShell={false}>
+            <SetupPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/"
         element={
-          <ProtectedRoute roles={["owner"]}>
+          <ProtectedRoute roles={["owner", "admin"]}>
             <DashboardPage />
           </ProtectedRoute>
         }
@@ -58,7 +86,7 @@ export function App() {
       <Route
         path="/catalog"
         element={
-          <ProtectedRoute roles={["owner"]}>
+          <ProtectedRoute roles={["owner", "admin"]}>
             <CatalogPage />
           </ProtectedRoute>
         }
@@ -66,7 +94,7 @@ export function App() {
       <Route
         path="/stock"
         element={
-          <ProtectedRoute roles={["owner", "worker"]}>
+          <ProtectedRoute roles={["owner", "admin", "worker"]}>
             <StockPage />
           </ProtectedRoute>
         }
@@ -74,7 +102,7 @@ export function App() {
       <Route
         path="/tasks"
         element={
-          <ProtectedRoute roles={["owner", "worker"]}>
+          <ProtectedRoute roles={["owner", "admin", "worker"]}>
             <TasksPage />
           </ProtectedRoute>
         }
@@ -82,7 +110,7 @@ export function App() {
       <Route
         path="/import"
         element={
-          <ProtectedRoute roles={["owner"]}>
+          <ProtectedRoute roles={["owner", "admin"]}>
             <ImportPage />
           </ProtectedRoute>
         }
@@ -98,7 +126,7 @@ export function App() {
       <Route
         path="/worker"
         element={
-          <ProtectedRoute roles={["owner", "worker"]}>
+          <ProtectedRoute roles={["owner", "admin", "worker"]}>
             <WorkerPage />
           </ProtectedRoute>
         }

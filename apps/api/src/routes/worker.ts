@@ -49,7 +49,7 @@ workerRouter.get("/bootstrap", async (req: AuthenticatedRequest, res, next) => {
           LEFT JOIN locations target ON target.id = t.target_location_id
           WHERE t.warehouse_id = $1
             AND t.status IN ('open', 'in_progress')
-            AND ($2 = 'owner' OR t.assigned_to = $3 OR t.assigned_to IS NULL)
+            AND ($2 IN ('owner', 'admin') OR t.assigned_to = $3 OR t.assigned_to IS NULL)
           ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, t.created_at ASC
         `,
         [warehouseId, req.user!.role, req.user!.userId]

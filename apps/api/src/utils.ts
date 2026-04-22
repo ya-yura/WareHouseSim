@@ -28,6 +28,43 @@ export function notFound(message: string) {
   return error;
 }
 
+export function unauthorized(message: string, details?: unknown) {
+  const error = new Error(message) as Error & {
+    status?: number;
+    details?: unknown;
+  };
+
+  error.status = 401;
+  error.details = details;
+  return error;
+}
+
+export function forbidden(message: string, details?: unknown) {
+  const error = new Error(message) as Error & {
+    status?: number;
+    details?: unknown;
+  };
+
+  error.status = 403;
+  error.details = details;
+  return error;
+}
+
+export function getCookieValue(cookieHeader: string | undefined, name: string) {
+  if (!cookieHeader) {
+    return null;
+  }
+
+  for (const part of cookieHeader.split(";")) {
+    const [rawName, ...rawValue] = part.trim().split("=");
+    if (rawName === name) {
+      return decodeURIComponent(rawValue.join("="));
+    }
+  }
+
+  return null;
+}
+
 export function toCsv(rows: Array<Record<string, string | number | null>>) {
   if (rows.length === 0) {
     return "";

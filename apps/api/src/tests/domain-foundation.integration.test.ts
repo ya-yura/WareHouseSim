@@ -16,7 +16,7 @@ async function waitForDatabase() {
       );
 
       if (
-        Number(readiness.rows[0]?.migrations ?? 0) >= 2 &&
+        Number(readiness.rows[0]?.migrations ?? 0) >= 3 &&
         Number(readiness.rows[0]?.barcodes ?? 0) >= 3
       ) {
         return;
@@ -76,7 +76,8 @@ test("domain foundation tables and constraints are applied", async () => {
 
   assert.deepEqual(migrationResult.rows.map((row) => row.filename), [
     "001_init.sql",
-    "002_domain_foundation.sql"
+    "002_domain_foundation.sql",
+    "003_auth_rbac_setup.sql"
   ]);
 
   const barcodeResult = await query<{ barcode_count: string }>(

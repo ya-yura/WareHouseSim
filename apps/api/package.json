@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
-    "test:integration": "node --import tsx --test src/tests/domain-foundation.integration.test.ts",
+    "test:integration": "node --import tsx --test src/tests/domain-foundation.integration.test.ts src/tests/auth-rbac.integration.test.ts",
     "start": "node dist/index.js",
     "db:migrate": "tsx src/seed.ts migrate",
     "db:seed": "tsx src/seed.ts seed"

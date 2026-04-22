@@ -36,7 +36,7 @@ skusRouter.get("/lookup/:barcodeOrCode", async (req: AuthenticatedRequest, res, 
   }
 });
 
-skusRouter.post("/", requireRole(["owner"]), async (req: AuthenticatedRequest, res, next) => {
+skusRouter.post("/", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
   try {
     const body = skuInputSchema.parse(req.body);
     const warehouseId = req.user!.warehouseId;
@@ -56,7 +56,7 @@ skusRouter.post("/", requireRole(["owner"]), async (req: AuthenticatedRequest, r
   }
 });
 
-skusRouter.post("/import", requireRole(["owner"]), async (req: AuthenticatedRequest, res, next) => {
+skusRouter.post("/import", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
   try {
     const body = z
       .object({

@@ -35,7 +35,7 @@ tasksRouter.get("/", async (req: AuthenticatedRequest, res, next) => {
   }
 });
 
-tasksRouter.post("/", requireRole(["owner"]), async (req: AuthenticatedRequest, res, next) => {
+tasksRouter.post("/", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
   try {
     const body = taskSchema.parse(req.body);
 
@@ -73,7 +73,7 @@ tasksRouter.patch("/:id/status", async (req: AuthenticatedRequest, res, next) =>
     const taskId = String(req.params.id);
 
     await withTransaction(async (client) => {
-      const task = await transitionTaskStatus(client, req.user!.warehouseId, taskId, body.status);
+      const task = await transitionTaskStatus(client, req.user!.warehouseId, req.user!, taskId, body.status);
 
       await recordAudit(
         client,

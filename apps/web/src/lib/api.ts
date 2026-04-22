@@ -1,15 +1,35 @@
+export type Role = "owner" | "admin" | "worker";
+
 export interface SessionUser {
   id: string;
   warehouseId: string;
   warehouseName: string;
   fullName: string;
   email: string;
-  role: "owner" | "worker";
+  role: Role;
 }
 
-export interface LoginResponse {
+export interface SetupState {
+  status: "not_started" | "in_progress" | "completed";
+  completedAt: string | null;
+  needsSetup: boolean;
+  missing: string[];
+  counts: {
+    locations: number;
+    users: number;
+    skus: number;
+  };
+}
+
+export interface AuthResponse {
   token: string;
   user: SessionUser;
+  setup: SetupState;
+}
+
+export interface ProfileResponse {
+  user: SessionUser;
+  setup: SetupState;
 }
 
 export interface DashboardData {
@@ -58,7 +78,7 @@ export interface UserItem {
   id: string;
   fullName: string;
   email: string;
-  role: "owner" | "worker";
+  role: Role;
   status: "active" | "inactive";
 }
 
@@ -116,6 +136,41 @@ export interface OperationInput {
   note?: string;
 }
 
+export interface SetupCompletionPayload {
+  warehouseName: string;
+  ownerFullName: string;
+  locations: Array<{
+    code: string;
+    name: string;
+    kind: LocationItem["kind"];
+  }>;
+  firstUser: {
+    fullName: string;
+    email: string;
+    password: string;
+    role: Exclude<Role, "owner">;
+  };
+  sku: {
+    skuCode: string;
+    barcode: string;
+    name: string;
+    unit: string;
+    reorderPoint: number;
+  };
+}
+
+export class ApiError extends Error {
+  status: number;
+  details: unknown;
+
+  constructor(message: string, status: number, details: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.details = details;
+  }
+}
+
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000/api";
 let authToken: string | null = null;
 
@@ -137,8 +192,13 @@ async function request<T>(path: string, init: RequestInit = {}) {
 
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
+    credentials: "include",
     headers
   });
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
 
   const contentType = response.headers.get("content-type") ?? "";
   const payload = contentType.includes("application/json") ? await response.json() : await response.blob();
@@ -150,7 +210,8 @@ async function request<T>(path: string, init: RequestInit = {}) {
         : typeof payload?.error === "string"
           ? payload.error
           : "Ошибка запроса";
-    throw new Error(message);
+    const details = payload instanceof Blob ? null : payload?.details ?? null;
+    throw new ApiError(message, response.status, details);
   }
 
   return payload as T;
@@ -158,12 +219,25 @@ async function request<T>(path: string, init: RequestInit = {}) {
 
 export const api = {
   login: (payload: { email: string; password: string }) =>
-    request<LoginResponse>("/auth/login", {
+    request<AuthResponse>("/auth/login", {
       method: "POST",
       body: JSON.stringify(payload)
     }),
-
-  me: () => request<SessionUser>("/auth/me"),
+  me: () => request<ProfileResponse>("/auth/me"),
+  refresh: () =>
+    request<AuthResponse>("/auth/refresh", {
+      method: "POST"
+    }),
+  logout: () =>
+    request<void>("/auth/logout", {
+      method: "POST"
+    }),
+  getSetupState: () => request<SetupState>("/setup/state"),
+  completeSetup: (payload: SetupCompletionPayload) =>
+    request<AuthResponse>("/setup/complete", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
   dashboard: () => request<DashboardData>("/dashboard"),
   getSkus: (search = "") => request<SkuItem[]>(`/skus${search ? `?search=${encodeURIComponent(search)}` : ""}`),
   createSku: (payload: {
@@ -182,7 +256,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ rows })
     }),
-  lookupSku: (barcodeOrCode: string) => request<Pick<SkuItem, "id" | "skuCode" | "barcode" | "name">>(`/skus/lookup/${encodeURIComponent(barcodeOrCode)}`),
+  lookupSku: (barcodeOrCode: string) =>
+    request<Pick<SkuItem, "id" | "skuCode" | "barcode" | "name">>(`/skus/lookup/${encodeURIComponent(barcodeOrCode)}`),
   getLocations: () => request<LocationItem[]>("/locations"),
   createLocation: (payload: { code: string; name: string; kind: LocationItem["kind"] }) =>
     request<{ id: string }>("/locations", {
@@ -190,7 +265,7 @@ export const api = {
       body: JSON.stringify(payload)
     }),
   getUsers: () => request<UserItem[]>("/users"),
-  createUser: (payload: { fullName: string; email: string; password: string; role: "owner" | "worker" }) =>
+  createUser: (payload: { fullName: string; email: string; password: string; role: Exclude<Role, "owner"> }) =>
     request<{ id: string }>("/users", {
       method: "POST",
       body: JSON.stringify(payload)

@@ -1,9 +1,5 @@
 const apiBaseUrl = process.env.API_URL ?? "http://localhost:4000/api";
 const webBaseUrl = process.env.WEB_URL ?? "http://localhost:5173";
-const loginPayload = {
-  email: process.env.SMOKE_USER_EMAIL ?? "admin@sklad.local",
-  password: process.env.SMOKE_USER_PASSWORD ?? "demo1234"
-};
 
 async function waitForResponse(url, options = {}, validate, label) {
   let lastError;
@@ -33,6 +29,25 @@ function ensure(condition, message) {
   }
 }
 
+async function login(email, password, label) {
+  const response = await waitForResponse(
+    `${apiBaseUrl}/auth/login`,
+    {
+      method: "POST",
+      headers: {
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ email, password })
+    },
+    (current) => current.ok,
+    label
+  );
+
+  const payload = await response.json();
+  ensure(typeof payload.token === "string" && payload.token.length > 20, `${label}: token is missing`);
+  return payload;
+}
+
 const healthResponse = await waitForResponse(
   `${apiBaseUrl}/health`,
   {},
@@ -46,26 +61,14 @@ const webResponse = await waitForResponse(webBaseUrl, {}, (response) => response
 const webHtml = await webResponse.text();
 ensure(webHtml.includes("<title>Склад Старт</title>"), "Web root does not contain product title");
 
-const loginResponse = await waitForResponse(
-  `${apiBaseUrl}/auth/login`,
-  {
-    method: "POST",
-    headers: {
-      "content-type": "application/json"
-    },
-    body: JSON.stringify(loginPayload)
-  },
-  (response) => response.ok,
-  "Auth login"
-);
-const login = await loginResponse.json();
-ensure(typeof login.token === "string" && login.token.length > 20, "Login did not return a valid token");
+const owner = await login("admin@sklad.local", "demo1234", "Owner login");
+const worker = await login("worker@sklad.local", "demo1234", "Worker login");
 
 const dashboardResponse = await waitForResponse(
   `${apiBaseUrl}/dashboard`,
   {
     headers: {
-      authorization: `Bearer ${login.token}`
+      authorization: `Bearer ${owner.token}`
     }
   },
   (response) => response.ok,
@@ -74,13 +77,28 @@ const dashboardResponse = await waitForResponse(
 const dashboard = await dashboardResponse.json();
 ensure(typeof dashboard.stats?.skuCount === "number", "Dashboard payload does not contain numeric stats");
 
+const workerBootstrapResponse = await waitForResponse(
+  `${apiBaseUrl}/worker/bootstrap`,
+  {
+    headers: {
+      authorization: `Bearer ${worker.token}`
+    }
+  },
+  (response) => response.ok,
+  "Worker bootstrap"
+);
+const workerBootstrap = await workerBootstrapResponse.json();
+ensure(Array.isArray(workerBootstrap.tasks), "Worker bootstrap does not contain tasks array");
+
 console.log("Smoke verification passed.");
 console.log(
   JSON.stringify(
     {
       api: health.service,
-      owner: login.user?.email,
-      skuCount: dashboard.stats.skuCount
+      owner: owner.user?.email,
+      worker: worker.user?.email,
+      skuCount: dashboard.stats.skuCount,
+      workerTasks: workerBootstrap.tasks.length
     },
     null,
     2

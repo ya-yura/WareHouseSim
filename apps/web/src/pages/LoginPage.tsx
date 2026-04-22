@@ -1,7 +1,7 @@
 import { FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "../lib/api";
-import { useSession } from "../lib/session";
+import { api, Role } from "../lib/api";
+import { getDefaultRoute, useSession } from "../lib/session";
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -19,7 +19,7 @@ export function LoginPage() {
     try {
       const response = await api.login({ email, password });
       login(response);
-      navigate(response.user.role === "owner" ? "/" : "/worker");
+      navigate(getDefaultRoute(response.user, response.setup), { replace: true });
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Не удалось открыть продукт");
     } finally {
@@ -27,9 +27,15 @@ export function LoginPage() {
     }
   };
 
-  const useDemoAccount = (role: "owner" | "worker") => {
+  const useDemoAccount = (role: Role) => {
     if (role === "owner") {
       setEmail("admin@sklad.local");
+      setPassword("demo1234");
+      return;
+    }
+
+    if (role === "admin") {
+      setEmail("lead@sklad.local");
       setPassword("demo1234");
       return;
     }
@@ -44,33 +50,38 @@ export function LoginPage() {
         <div className="brand-kicker">Склад Старт</div>
         <h1>Склад, который начинает работать в первый день</h1>
         <p className="hero-text">
-          Без тяжелой WMS, без длинного внедрения и без ощущения, что команда должна учиться новой профессии.
-          Владелец видит приоритеты, оператор действует со смартфона, а система говорит простым русским языком.
+          Владелец завершает первый запуск, администратор держит операционный ритм, а кладовщик работает по
+          понятным действиям даже со смартфона.
         </p>
 
         <div className="promise-grid">
           <article className="promise-card">
-            <strong>Понятно с первого экрана</strong>
-            <span>Интерфейс говорит о действии, а не о настройках.</span>
+            <strong>Роли не пересекаются случайно</strong>
+            <span>Каждый видит только свои разделы и безопасный объем полномочий.</span>
           </article>
           <article className="promise-card">
-            <strong>Смена ведется со смартфона</strong>
-            <span>Основной сценарий заточен под большой палец и плохую связь.</span>
+            <strong>Сессия поднимается без ручной рутины</strong>
+            <span>После обновления страницы доступ восстанавливается через refresh-контур.</span>
           </article>
           <article className="promise-card">
-            <strong>Единая операционная картина</strong>
-            <span>Товары, ячейки, задания и остатки не живут в разных мирах.</span>
+            <strong>Первый запуск под контролем владельца</strong>
+            <span>Пока базовая конфигурация не завершена, система не пустит остальных внутрь.</span>
           </article>
         </div>
 
         <div className="credential-list">
           <div className="credential-card">
-            <strong>Режим владельца</strong>
+            <strong>Владелец</strong>
             <span>admin@sklad.local</span>
             <span>demo1234</span>
           </div>
           <div className="credential-card">
-            <strong>Режим оператора</strong>
+            <strong>Администратор</strong>
+            <span>lead@sklad.local</span>
+            <span>demo1234</span>
+          </div>
+          <div className="credential-card">
+            <strong>Кладовщик</strong>
             <span>worker@sklad.local</span>
             <span>demo1234</span>
           </div>
@@ -81,16 +92,19 @@ export function LoginPage() {
         <div className="panel-kicker">Вход в продукт</div>
         <h2>Откройте рабочий контур</h2>
         <p className="muted">
-          Для демо-режима доступы уже подставлены. Можно сразу открыть владелецкий кабинет или мобильный режим
-          оператора.
+          Для демо-режима доступы уже готовы. Выберите роль и войдите в тот слой продукта, который нужен именно
+          вам.
         </p>
 
         <div className="action-row">
           <button className="ghost-button" type="button" onClick={() => useDemoAccount("owner")}>
             Владелец
           </button>
+          <button className="ghost-button" type="button" onClick={() => useDemoAccount("admin")}>
+            Администратор
+          </button>
           <button className="ghost-button" type="button" onClick={() => useDemoAccount("worker")}>
-            Оператор
+            Кладовщик
           </button>
         </div>
 

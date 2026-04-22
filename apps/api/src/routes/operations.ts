@@ -3,7 +3,7 @@ import { z } from "zod";
 import { AuthenticatedRequest } from "../auth";
 import { withTransaction } from "../db";
 import { adjustBalance, recordAudit, resolveSkuId, setBalance } from "../services/inventory";
-import { badRequest, notFound } from "../utils";
+import { badRequest, forbidden, notFound } from "../utils";
 import { OperationType, taskTypeSchema } from "../types";
 
 export const operationsRouter = Router();
@@ -125,9 +125,10 @@ operationsRouter.post("/", async (req: AuthenticatedRequest, res, next) => {
           type: OperationType;
           completed_quantity: number;
           planned_quantity: number;
+          assigned_to: string | null;
         }>(
           `
-            SELECT id, type, completed_quantity, planned_quantity
+            SELECT id, type, completed_quantity, planned_quantity, assigned_to
             FROM tasks
             WHERE id = $1 AND warehouse_id = $2
             FOR UPDATE
@@ -139,6 +140,10 @@ operationsRouter.post("/", async (req: AuthenticatedRequest, res, next) => {
 
         if (!task) {
           throw notFound("Задание не найдено");
+        }
+
+        if (req.user!.role === "worker" && task.assigned_to && task.assigned_to !== req.user!.userId) {
+          throw forbidden("Нельзя выполнять чужое задание.");
         }
 
         if (task.type !== body.type) {
@@ -156,10 +161,11 @@ operationsRouter.post("/", async (req: AuthenticatedRequest, res, next) => {
             UPDATE tasks
             SET completed_quantity = $3,
                 status = $4,
+                assigned_to = COALESCE(assigned_to, $5),
                 updated_at = NOW()
             WHERE id = $1 AND warehouse_id = $2
           `,
-          [task.id, warehouseId, nextCompletedQuantity, nextStatus]
+          [task.id, warehouseId, nextCompletedQuantity, nextStatus, req.user!.role === "worker" ? req.user!.userId : null]
         );
 
         taskState = {

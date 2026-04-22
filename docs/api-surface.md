@@ -1,6 +1,6 @@
 # API Surface
 
-Stage 02 фиксирует текущую поверхность API и добавляет базовый контрактный skeleton.
+Stage 03 расширяет поверхность API до auth/RBAC/setup-контура, сохраняя OpenAPI skeleton как runtime reference.
 
 ## OpenAPI skeleton
 
@@ -13,11 +13,12 @@ Stage 02 фиксирует текущую поверхность API и доб�
 |---|---|---|
 | Health | `GET /api/health` | Проверка живости сервиса |
 | Contract | `GET /api/openapi.json` | OpenAPI skeleton для текущего MVP |
-| Auth | `POST /api/auth/login`, `GET /api/auth/me` | Вход и профиль пользователя |
-| Dashboard | `GET /api/dashboard` | Owner overview и агрегаты смены |
+| Auth | `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/refresh`, `POST /api/auth/logout` | Вход, профиль, refresh и завершение сессии |
+| Setup | `GET /api/setup/state`, `POST /api/setup/complete` | Tenant state и owner-only wizard первого запуска |
+| Dashboard | `GET /api/dashboard` | Aggregates для владельца и администратора |
 | Catalog | `GET/POST /api/skus`, `POST /api/skus/import`, `GET /api/skus/lookup/{barcodeOrCode}` | Номенклатура и справочник поиска |
 | Locations | `GET/POST /api/locations` | Ячейки и зоны склада |
-| Users | `GET/POST /api/users` | Команда склада |
+| Users | `GET/POST /api/users` | Команда склада и role-aware управление доступом |
 | Tasks | `GET/POST /api/tasks`, `PATCH /api/tasks/{id}/status` | Постановка и состояние заданий |
 | Stock | `GET /api/stock`, `GET /api/stock/export` | Остатки и CSV-экспорт |
 | Worker | `GET /api/worker/bootstrap` | Bootstrap mobile/PWA-режима кладовщика |
@@ -25,9 +26,12 @@ Stage 02 фиксирует текущую поверхность API и доб�
 | Audit | `GET /api/audit` | История действий |
 | Integrations | `POST /api/integrations/onec/catalog`, `POST /api/integrations/onec/stock`, `GET /api/integrations/onec/stock`, `GET /api/integrations/onec/movements` | Текущий легкий контур 1С-подобного обмена |
 
-## Изменения stage 02
+## Изменения stage 03
 
-- contract skeleton вынесен в явный runtime endpoint;
-- SKU catalog теперь обслуживается через отдельный service-layer;
-- task listing/creation/status transitions обслуживаются через отдельный service-layer;
-- операции получили DB-level foundation для идемпотентности через `movements.idempotency_key`.
+- auth-контур расширен до `login`, `me`, `refresh`, `logout`;
+- добавлен `setup state` и owner-only `setup wizard`;
+- роли приведены к `owner`, `admin`, `worker`;
+- dashboard, catalog, users, stock export и task flows получили явные RBAC-ограничения;
+- refresh-сессии вынесены в отдельную таблицу `auth_sessions`;
+- worker получил явный запрет на изменение чужих заданий;
+- runtime OpenAPI обновлен под новые auth/setup endpoint'ы.

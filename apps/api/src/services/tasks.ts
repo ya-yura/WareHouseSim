@@ -1,7 +1,7 @@
 import { PoolClient } from "pg";
 import { query } from "../db";
 import { AuthenticatedRequest } from "../auth";
-import { badRequest, notFound } from "../utils";
+import { badRequest, forbidden, notFound } from "../utils";
 import { OperationType } from "../types";
 
 export type TaskInput = {
@@ -187,6 +187,7 @@ export async function createTask(client: PoolClient, warehouseId: string, create
 export async function transitionTaskStatus(
   client: PoolClient,
   warehouseId: string,
+  user: NonNullable<AuthenticatedRequest["user"]>,
   taskId: string,
   nextStatus: TaskTransition["status"]
 ) {
@@ -195,9 +196,10 @@ export async function transitionTaskStatus(
     status: TaskTransition["status"];
     completed_quantity: number;
     planned_quantity: number;
+    assigned_to: string | null;
   }>(
     `
-      SELECT id, status, completed_quantity, planned_quantity
+      SELECT id, status, completed_quantity, planned_quantity, assigned_to
       FROM tasks
       WHERE id = $1
         AND warehouse_id = $2
@@ -210,6 +212,10 @@ export async function transitionTaskStatus(
 
   if (!task) {
     throw notFound("Задание не найдено");
+  }
+
+  if (user.role === "worker" && task.assigned_to && task.assigned_to !== user.userId) {
+    throw forbidden("Нельзя менять статус чужого задания");
   }
 
   if (!allowedTransitions[task.status].includes(nextStatus)) {
@@ -226,11 +232,12 @@ export async function transitionTaskStatus(
       UPDATE tasks
       SET status = $3,
           completed_quantity = $4,
+          assigned_to = COALESCE(assigned_to, $5),
           updated_at = NOW()
       WHERE id = $1
         AND warehouse_id = $2
     `,
-    [task.id, warehouseId, nextStatus, completedQuantity]
+    [task.id, warehouseId, nextStatus, completedQuantity, user.role === "worker" ? user.userId : null]
   );
 
   return {

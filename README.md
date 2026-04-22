@@ -5,7 +5,8 @@
 
 Что уже входит в продукт:
 
-- web-кабинет владельца склада;
+- web-кабинет владельца и администратора склада;
+- операционный кабинет администратора;
 - mobile-first рабочий режим для кладовщика;
 - PostgreSQL + Express API + React/Vite UI;
 - CSV-импорт, экспорт остатков, задания, движения, аудит;
@@ -49,7 +50,22 @@ npm run workspace:up
 ## Демо-доступы
 
 - Владелец: `admin@sklad.local` / `demo1234`
+- Администратор: `lead@sklad.local` / `demo1234`
 - Кладовщик: `worker@sklad.local` / `demo1234`
+
+## Первый запуск и роли
+
+- `Владелец` проходит owner-only wizard первого запуска, завершает базовую конфигурацию и видит полный контур продукта.
+- `Администратор` работает с каталогом, адресами, задачами, импортом и дашбордом, но не получает owner-only доступ к аудиту и setup.
+- `Кладовщик` видит только сменный и исполнительский контур.
+
+Пока первый запуск не завершен, система не пустит администратора и кладовщика внутрь. После логина владелец
+автоматически перенаправляется в `/setup`, где задает:
+
+- название склада;
+- базовые ячейки;
+- первого пользователя;
+- первую SKU.
 
 ## Локальная разработка без Docker
 
@@ -75,7 +91,8 @@ npm run verify
 ```
 
 Команда соберет оба приложения, поднимет контейнеры и выполнит smoke-проверку `health`, web-root, логина и dashboard.
-Начиная со stage 02 в `verify` также входит автоматический integration test по миграциям и доменным инвариантам БД.
+Начиная со stage 03 в `verify` также входят auth/RBAC integration tests, smoke логин владельца и кладовщика,
+refresh/logout-проверка и owner setup wizard flow.
 
 ## Продуктовые документы
 
@@ -87,6 +104,7 @@ npm run verify
 - [docs/api-surface.md](</O:/Dev/sklad-start/products/sklad-start/docs/api-surface.md>) — текущий API surface и ссылка на OpenAPI skeleton
 - [docs/e2e-verification-2026-04-21.md](</O:/Dev/sklad-start/products/sklad-start/docs/e2e-verification-2026-04-21.md>) — отчет по сквозной пользовательской проверке
 - [docs/build-prompts/README.md](</O:/Dev/sklad-start/products/sklad-start/docs/build-prompts/README.md>) — последовательность атомарных промптов для поэтапной сборки и развития продукта
+- [docs/stage-03-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-03-report.md>) — итог stage 03 по auth, RBAC и setup wizard
 
 ## Основные директории
 

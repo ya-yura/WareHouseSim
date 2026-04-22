@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, LocationItem, StockItem } from "../lib/api";
+import { useSession } from "../lib/session";
 
 export function StockPage() {
+  const { user } = useSession();
   const [rows, setRows] = useState<StockItem[]>([]);
   const [locations, setLocations] = useState<LocationItem[]>([]);
   const [search, setSearch] = useState("");
@@ -56,9 +58,11 @@ export function StockPage() {
           </p>
         </div>
         <div className="hero-side">
-          <button className="ghost-button" onClick={() => void exportCsv()}>
-            Выгрузить CSV
-          </button>
+          {user?.role !== "worker" ? (
+            <button className="ghost-button" onClick={() => void exportCsv()}>
+              Выгрузить CSV
+            </button>
+          ) : null}
         </div>
       </section>
 

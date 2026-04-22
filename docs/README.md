@@ -14,6 +14,7 @@
 - [build-prompts/README.md](</O:/Dev/sklad-start/products/sklad-start/docs/build-prompts/README.md>) — полный набор атомарных промптов для поэтапной сборки продукта
 - [stage-01-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-01-report.md>) — итог stage 01
 - [stage-02-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-02-report.md>) — итог stage 02
+- [stage-03-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-03-report.md>) — итог stage 03
 
 ## Где находится общий контур по линейке продуктов
 

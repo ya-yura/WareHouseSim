@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api, LocationItem, SkuItem, UserItem } from "../lib/api";
+import { useSession } from "../lib/session";
 
 const locationKindLabel: Record<LocationItem["kind"], string> = {
   receiving: "Приемка",
@@ -10,10 +11,12 @@ const locationKindLabel: Record<LocationItem["kind"], string> = {
 
 const userRoleLabel: Record<UserItem["role"], string> = {
   owner: "Владелец",
+  admin: "Администратор",
   worker: "Кладовщик"
 };
 
 export function CatalogPage() {
+  const { user } = useSession();
   const [skus, setSkus] = useState<SkuItem[]>([]);
   const [locations, setLocations] = useState<LocationItem[]>([]);
   const [users, setUsers] = useState<UserItem[]>([]);
@@ -36,8 +39,16 @@ export function CatalogPage() {
     fullName: "",
     email: "",
     password: "",
-    role: "worker" as UserItem["role"]
+    role: "worker" as Exclude<UserItem["role"], "owner">
   });
+  const canManageMasterData = user?.role === "owner" || user?.role === "admin";
+  const roleOptions: Array<{ value: Exclude<UserItem["role"], "owner">; label: string }> =
+    user?.role === "owner"
+      ? [
+          { value: "worker", label: "Кладовщик" },
+          { value: "admin", label: "Администратор" }
+        ]
+      : [{ value: "worker", label: "Кладовщик" }];
 
   const load = async () => {
     try {
@@ -172,6 +183,9 @@ export function CatalogPage() {
           <button className="primary-button primary-button-wide" type="submit">
             Сохранить товар
           </button>
+          {!canManageMasterData ? (
+            <small className="field-hint">Каталогом управляют владелец и администратор.</small>
+          ) : null}
         </form>
 
         <form className="surface-card form-surface" onSubmit={(event) => void submitLocation(event)}>
@@ -213,6 +227,9 @@ export function CatalogPage() {
           <button className="primary-button primary-button-wide" type="submit">
             Сохранить адрес
           </button>
+          {!canManageMasterData ? (
+            <small className="field-hint">Адресную сетку меняют только владелец и администратор.</small>
+          ) : null}
         </form>
 
         <form className="surface-card form-surface" onSubmit={(event) => void submitUser(event)}>
@@ -253,14 +270,28 @@ export function CatalogPage() {
           </label>
           <label className="field">
             <span>Роль</span>
-            <select className="input" value={userForm.role} onChange={(event) => setUserForm({ ...userForm, role: event.target.value as UserItem["role"] })}>
-              <option value="worker">Кладовщик</option>
-              <option value="owner">Владелец</option>
+            <select
+              className="input"
+              value={userForm.role}
+              onChange={(event) =>
+                setUserForm({ ...userForm, role: event.target.value as Exclude<UserItem["role"], "owner"> })
+              }
+            >
+              {roleOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
           </label>
           <button className="primary-button primary-button-wide" type="submit">
             Сохранить пользователя
           </button>
+          <small className="field-hint">
+            {user?.role === "owner"
+              ? "Владелец может добавлять администраторов и кладовщиков."
+              : "Администратор может добавлять только кладовщиков."}
+          </small>
         </form>
       </section>
 

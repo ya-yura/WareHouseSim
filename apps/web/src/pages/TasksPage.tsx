@@ -50,7 +50,7 @@ export function TasksPage() {
       const taskRows = await api.getTasks({ status: statusFilter || undefined });
       setTasks(taskRows);
 
-      if (user?.role === "owner") {
+      if (user?.role !== "worker") {
         const [skuRows, locationRows, userRows] = await Promise.all([
           api.getSkus(),
           api.getLocations(),
@@ -124,7 +124,7 @@ export function TasksPage() {
       <section className="page-hero surface-hero">
         <div className="hero-main">
           <div className="brand-kicker">Операции смены</div>
-          <h2>{user?.role === "owner" ? "Работа, которую команда видит без созвонов" : "Ваш список действий на смену"}</h2>
+          <h2>{user?.role === "worker" ? "Ваш список действий на смену" : "Работа, которую команда видит без созвонов"}</h2>
           <p className="hero-text">
             Каждое задание описывает конкретный следующий шаг: что сделать, с каким товаром и между какими зонами.
           </p>
@@ -166,7 +166,7 @@ export function TasksPage() {
         </button>
       </section>
 
-      {user?.role === "owner" ? (
+      {user?.role !== "worker" ? (
         <form className="surface-card form-surface" onSubmit={(event) => void submitTask(event)}>
           <div className="section-heading">
             <div>

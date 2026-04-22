@@ -4,6 +4,7 @@ import { z } from "zod";
 import { AuthenticatedRequest, requireRole, roleSchema } from "../auth";
 import { query, withTransaction } from "../db";
 import { recordAudit } from "../services/inventory";
+import { badRequest, forbidden } from "../utils";
 
 export const usersRouter = Router();
 
@@ -14,13 +15,13 @@ const userSchema = z.object({
   role: roleSchema
 });
 
-usersRouter.get("/", requireRole(["owner"]), async (req: AuthenticatedRequest, res, next) => {
+usersRouter.get("/", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
   try {
     const result = await query<{
       id: string;
       full_name: string;
       email: string;
-      role: "owner" | "worker";
+      role: "owner" | "admin" | "worker";
       status: "active" | "inactive";
       created_at: string;
     }>(
@@ -38,7 +39,7 @@ usersRouter.get("/", requireRole(["owner"]), async (req: AuthenticatedRequest, r
         id: string;
         full_name: string;
         email: string;
-        role: "owner" | "worker";
+        role: "owner" | "admin" | "worker";
         status: "active" | "inactive";
         created_at: string;
       }) => ({
@@ -55,9 +56,18 @@ usersRouter.get("/", requireRole(["owner"]), async (req: AuthenticatedRequest, r
   }
 });
 
-usersRouter.post("/", requireRole(["owner"]), async (req: AuthenticatedRequest, res, next) => {
+usersRouter.post("/", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
   try {
     const body = userSchema.parse(req.body);
+
+    if (body.role === "owner") {
+      throw badRequest("Создание владельца через интерфейс недоступно.");
+    }
+
+    if (req.user!.role === "admin" && body.role !== "worker") {
+      throw forbidden("Администратор может добавлять только кладовщиков.");
+    }
+
     const passwordHash = await bcrypt.hash(body.password, 10);
 
     const result = await withTransaction(async (client) => {

@@ -1,9 +1,21 @@
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { z } from "zod";
-import { AuthenticatedRequest, requireAuth, signToken } from "../auth";
-import { query } from "../db";
-import { notFound } from "../utils";
+import { AuthenticatedRequest, requireAuth } from "../auth";
+import { withTransaction } from "../db";
+import { notFound, unauthorized } from "../utils";
+import {
+  assertLoginAllowed,
+  buildAuthEnvelope,
+  clearRefreshCookie,
+  createRefreshSession,
+  getAuthProfileByEmail,
+  getAuthProfileById,
+  readRefreshToken,
+  revokeRefreshSession,
+  rotateRefreshSession,
+  setRefreshCookie
+} from "../services/auth";
 
 export const authRouter = Router();
 
@@ -15,34 +27,10 @@ const loginSchema = z.object({
 authRouter.post("/login", async (req, res, next) => {
   try {
     const body = loginSchema.parse(req.body);
-    const userResult = await query<{
-      id: string;
-      warehouse_id: string;
-      full_name: string;
-      email: string;
-      password_hash: string;
-      role: "owner" | "worker";
-      warehouse_name: string;
-    }>(
-      `
-        SELECT u.id,
-               u.warehouse_id,
-               u.full_name,
-               u.email,
-               u.password_hash,
-               u.role,
-               w.name AS warehouse_name
-        FROM users u
-        INNER JOIN warehouses w ON w.id = u.warehouse_id
-        WHERE u.email = $1 AND u.status = 'active'
-      `,
-      [body.email]
-    );
-
-    const user = userResult.rows[0];
+    const user = await getAuthProfileByEmail(body.email);
 
     if (!user) {
-      return res.status(400).json({
+      return res.status(401).json({
         error: "Неверный логин или пароль"
       });
     }
@@ -50,29 +38,25 @@ authRouter.post("/login", async (req, res, next) => {
     const passwordMatches = await bcrypt.compare(body.password, user.password_hash);
 
     if (!passwordMatches) {
-      return res.status(400).json({
+      return res.status(401).json({
         error: "Неверный логин или пароль"
       });
     }
 
-    const token = signToken({
-      userId: user.id,
-      warehouseId: user.warehouse_id,
-      email: user.email,
-      role: user.role
-    });
+    const response = await buildAuthEnvelope(user);
+    assertLoginAllowed(response.setup, user.role);
 
-    return res.json({
-      token,
-      user: {
-        id: user.id,
-        warehouseId: user.warehouse_id,
-        warehouseName: user.warehouse_name,
-        fullName: user.full_name,
-        email: user.email,
-        role: user.role
-      }
-    });
+    const refreshToken = await withTransaction(async (client) =>
+      createRefreshSession(client, {
+        tenantId: user.tenant_id,
+        userId: user.id,
+        userAgent: req.headers["user-agent"],
+        ipAddress: req.ip
+      })
+    );
+
+    setRefreshCookie(res, refreshToken);
+    return res.json(response);
   } catch (error) {
     return next(error);
   }
@@ -80,42 +64,60 @@ authRouter.post("/login", async (req, res, next) => {
 
 authRouter.get("/me", requireAuth, async (req: AuthenticatedRequest, res, next) => {
   try {
-    const userResult = await query<{
-      id: string;
-      full_name: string;
-      email: string;
-      role: "owner" | "worker";
-      warehouse_id: string;
-      warehouse_name: string;
-    }>(
-      `
-        SELECT u.id,
-               u.full_name,
-               u.email,
-               u.role,
-               u.warehouse_id,
-               w.name AS warehouse_name
-        FROM users u
-        INNER JOIN warehouses w ON w.id = u.warehouse_id
-        WHERE u.id = $1
-      `,
-      [req.user?.userId]
-    );
-
-    const user = userResult.rows[0];
+    const user = await getAuthProfileById(req.user!.userId);
 
     if (!user) {
       throw notFound("Пользователь не найден");
     }
 
+    const response = await buildAuthEnvelope(user);
+
     return res.json({
-      id: user.id,
-      warehouseId: user.warehouse_id,
-      warehouseName: user.warehouse_name,
-      fullName: user.full_name,
-      email: user.email,
-      role: user.role
+      user: response.user,
+      setup: response.setup
     });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+authRouter.post("/refresh", async (req, res, next) => {
+  try {
+    const refreshToken = readRefreshToken(req);
+
+    if (!refreshToken) {
+      throw unauthorized("Сессия обновления не найдена. Войдите снова.");
+    }
+
+    const refreshResult = await withTransaction(async (client) =>
+      rotateRefreshSession(client, refreshToken, {
+        userAgent: req.headers["user-agent"],
+        ipAddress: req.ip
+      })
+    );
+
+    const user = await getAuthProfileById(refreshResult.userId);
+
+    if (!user) {
+      throw unauthorized("Пользователь не найден или отключен.");
+    }
+
+    const response = await buildAuthEnvelope(user);
+    assertLoginAllowed(response.setup, user.role);
+    setRefreshCookie(res, refreshResult.refreshToken);
+
+    return res.json(response);
+  } catch (error) {
+    clearRefreshCookie(res);
+    return next(error);
+  }
+});
+
+authRouter.post("/logout", async (req, res, next) => {
+  try {
+    await revokeRefreshSession(readRefreshToken(req));
+    clearRefreshCookie(res);
+    return res.status(204).send();
   } catch (error) {
     return next(error);
   }
