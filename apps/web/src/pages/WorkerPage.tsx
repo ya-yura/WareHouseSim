@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { BarcodeScanner } from "../components/BarcodeScanner";
 import { useOfflineQueue } from "../hooks/useOfflineQueue";
-import { api, ApiError, LocationItem, OperationInput, WorkerBootstrap } from "../lib/api";
+import { api, ApiError, LocationItem, OperationInput, OperationResponse, WorkerBootstrap } from "../lib/api";
 import { loadWorkerSnapshot, saveWorkerSnapshot } from "../lib/offlineQueue";
 
 const operationLabel: Record<OperationInput["type"], string> = {
@@ -10,6 +10,24 @@ const operationLabel: Record<OperationInput["type"], string> = {
   pick: "Сборка",
   count: "Инвентаризация",
   transfer: "Перемещение"
+};
+
+const taskStatusLabel = {
+  open: "Ожидает старта",
+  in_progress: "В работе",
+  completed: "Готово",
+  cancelled: "Отменено"
+} as const;
+
+type LastConfirmation = {
+  skuName: string;
+  skuCode: string;
+  quantity: number;
+  type: OperationInput["type"];
+  taskTitle: string | null;
+  taskStatus: WorkerBootstrap["tasks"][number]["status"] | null;
+  remainingQuantity: number | null;
+  createdAt: string;
 };
 
 function defaultForm() {
@@ -67,16 +85,44 @@ function targetOptionsFor(type: OperationInput["type"], locations: LocationItem[
   }
 }
 
+function taskProgressPercent(task: { plannedQuantity: number; completedQuantity: number }) {
+  if (task.plannedQuantity <= 0) {
+    return 0;
+  }
+
+  return Math.max(0, Math.min(100, Math.round((task.completedQuantity / task.plannedQuantity) * 100)));
+}
+
+function selectDefaultTaskId(tasks: WorkerBootstrap["tasks"]) {
+  return tasks.find((task) => task.status === "in_progress")?.id ?? tasks.find((task) => task.status === "open")?.id ?? "";
+}
+
+function matchSkuSearch(query: string, skus: WorkerBootstrap["skus"]) {
+  const normalized = query.trim().toLowerCase();
+
+  if (!normalized) {
+    return [];
+  }
+
+  return skus.filter((sku) => {
+    const haystack = `${sku.name} ${sku.skuCode} ${sku.barcode}`.toLowerCase();
+    return haystack.includes(normalized);
+  });
+}
+
 export function WorkerPage() {
   const [data, setData] = useState<WorkerBootstrap | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [takingTask, setTakingTask] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const [usingSnapshot, setUsingSnapshot] = useState(false);
   const [form, setForm] = useState(defaultForm());
   const [selectedTaskId, setSelectedTaskId] = useState("");
+  const [skuSearch, setSkuSearch] = useState("");
+  const [lastConfirmation, setLastConfirmation] = useState<LastConfirmation | null>(null);
 
   const load = async () => {
     try {
@@ -86,6 +132,9 @@ export function WorkerPage() {
       saveWorkerSnapshot(response);
       setUsingSnapshot(false);
       setError("");
+      setSelectedTaskId((current) =>
+        current && response.tasks.some((task) => task.id === current) ? current : selectDefaultTaskId(response.tasks)
+      );
     } catch (requestError) {
       const snapshot = loadWorkerSnapshot();
 
@@ -93,6 +142,9 @@ export function WorkerPage() {
         setData(snapshot);
         setUsingSnapshot(true);
         setError("");
+        setSelectedTaskId((current) =>
+          current && snapshot.tasks.some((task) => task.id === current) ? current : selectDefaultTaskId(snapshot.tasks)
+        );
       } else {
         setError(requestError instanceof Error ? requestError.message : "Не удалось открыть рабочий режим");
       }
@@ -133,7 +185,7 @@ export function WorkerPage() {
       return;
     }
 
-    const remainingQuantity = Math.max(task.plannedQuantity - task.completedQuantity, 1);
+    const remainingQuantity = Math.max(task.remainingQuantity, 1);
     setForm({
       type: task.type,
       taskId: task.id,
@@ -149,6 +201,7 @@ export function WorkerPage() {
       counterparty: task.metadata?.counterparty ?? "",
       sourceLabel: task.metadata?.sourceLabel ?? ""
     });
+    setSkuSearch("");
   }, [selectedTaskId, data]);
 
   const availableSourceLocations = useMemo(
@@ -184,10 +237,67 @@ export function WorkerPage() {
 
   const selectedTask = data?.tasks.find((item) => item.id === selectedTaskId) ?? null;
   const unmatchedBarcode = Boolean(form.barcode.trim()) && !matchedSku;
+  const taskStats = useMemo(
+    () => ({
+      open: (data?.tasks ?? []).filter((task) => task.status === "open").length,
+      inProgress: (data?.tasks ?? []).filter((task) => task.status === "in_progress").length,
+      active: (data?.tasks ?? []).filter((task) => ["open", "in_progress"].includes(task.status)).length
+    }),
+    [data?.tasks]
+  );
+  const needsTaskStart = Boolean(selectedTask && selectedTask.status === "open");
+  const selectedTaskProgress = selectedTask ? taskProgressPercent(selectedTask) : 0;
+  const skuMatches = useMemo(
+    () =>
+      matchSkuSearch(skuSearch || (unmatchedBarcode ? form.barcode : ""), data?.skus ?? [])
+        .filter((sku) => sku.id !== matchedSku?.id)
+        .slice(0, 6),
+    [data?.skus, form.barcode, matchedSku?.id, skuSearch, unmatchedBarcode]
+  );
+
+  const resetToAdHoc = () => {
+    setSelectedTaskId("");
+    setForm(defaultForm());
+    setSkuSearch("");
+  };
+
+  const takeTask = async () => {
+    if (!selectedTask || selectedTask.status !== "open") {
+      return;
+    }
+
+    try {
+      setTakingTask(true);
+      setError("");
+      setNotice("");
+      await api.updateTaskStatus(selectedTask.id, "in_progress");
+      setNotice(`Задание «${selectedTask.title}» взято в работу`);
+      await load();
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Не удалось взять задание в работу");
+    } finally {
+      setTakingTask(false);
+    }
+  };
+
+  const chooseSku = (sku: WorkerBootstrap["skus"][number]) => {
+    setForm((current) => ({
+      ...current,
+      skuId: sku.id,
+      barcode: sku.barcode
+    }));
+    setSkuSearch(sku.name);
+  };
 
   const submit = async () => {
     setNotice("");
     setError("");
+
+    if (needsTaskStart) {
+      setError("Сначала возьмите выбранное задание в работу, затем подтверждайте товар.");
+      return;
+    }
+
     setSubmitting(true);
 
     const payload: OperationInput = {
@@ -215,9 +325,36 @@ export function WorkerPage() {
     }
 
     try {
-      await api.postOperation(payload);
-      setNotice("Операция проведена");
+      const response = await api.postOperation(payload);
+      const quantity = payload.quantity ?? payload.countedQuantity ?? 0;
+      const skuName = response.sku?.name ?? matchedSku?.name ?? "Товар";
+      const skuCode = response.sku?.skuCode ?? matchedSku?.skuCode ?? (form.barcode || "Без SKU");
+      const remainingQuantity = response.taskState
+        ? Math.max(response.taskState.plannedQuantity - response.taskState.completedQuantity, 0)
+        : null;
+
+      setLastConfirmation({
+        skuName,
+        skuCode,
+        quantity,
+        type: payload.type,
+        taskTitle: selectedTask?.title ?? null,
+        taskStatus: response.taskState?.status ?? null,
+        remainingQuantity,
+        createdAt: response.createdAt
+      });
+
+      setNotice(
+        response.taskState?.status === "completed"
+          ? `Операция проведена. Задание «${selectedTask?.title ?? skuName}» закрыто.`
+          : "Операция проведена"
+      );
+
       await load();
+
+      if (response.taskState?.status === "completed") {
+        resetToAdHoc();
+      }
     } catch (requestError) {
       if (requestError instanceof ApiError && requestError.status >= 400 && requestError.status < 500) {
         setError(requestError.message);
@@ -238,15 +375,16 @@ export function WorkerPage() {
     <div className="page-stack">
       <section className="page-hero surface-hero">
         <div className="hero-main">
-          <div className="brand-kicker">Мобильный режим</div>
-          <h2>Приемка, размещение и перемещения в одном рабочем потоке</h2>
+          <div className="brand-kicker">Моя смена</div>
+          <h2>Три шага на смену: взять задачу, подтвердить товар, закрыть факт</h2>
           <p className="hero-text">
-            Экран подсказывает активные source/target ячейки, несет контекст документа и не складывает бизнес-ошибки в очередь как будто это проблема связи.
+            Экран держит в фокусе только рабочий минимум: активные задания, быстрый поиск товара и понятный прогресс по каждому подтверждению.
           </p>
         </div>
         <div className="hero-side">
           <div className="mini-metric-stack">
-            <div className="mini-metric"><span>Связь</span><strong>{isOnline ? "Онлайн" : "Оффлайн"}</strong></div>
+            <div className="mini-metric"><span>Активно</span><strong>{taskStats.active}</strong></div>
+            <div className="mini-metric"><span>В работе</span><strong>{taskStats.inProgress}</strong></div>
             <div className="mini-metric"><span>В очереди</span><strong>{queue.length}</strong></div>
           </div>
         </div>
@@ -262,52 +400,69 @@ export function WorkerPage() {
           <div className="section-heading">
             <div>
               <div className="panel-kicker">Шаг 1</div>
-              <h3>Выберите задачу</h3>
+              <h3>Выберите и возьмите задачу</h3>
             </div>
-            <span className="badge neutral">{data?.tasks.length ?? 0}</span>
+            <button type="button" className="ghost-button" onClick={resetToAdHoc}>
+              Ad hoc
+            </button>
           </div>
 
           {loading ? <div className="empty-state">Загружаем рабочий лист...</div> : null}
 
           {!loading && (data?.tasks.length ?? 0) === 0 ? (
-            <div className="empty-state">В рабочем листе пока нет задач. Можно провести ad hoc операцию вручную ниже.</div>
+            <div className="empty-state">В рабочем листе пока нет активных задач. Ниже можно провести ad hoc операцию вручную.</div>
           ) : (
             <div className="task-selector-list">
               {data?.tasks.map((task) => (
-                <button key={task.id} type="button" className={selectedTaskId === task.id ? "task-selector active" : "task-selector"} onClick={() => setSelectedTaskId(task.id)}>
-                  <div>
+                <button
+                  key={task.id}
+                  type="button"
+                  className={selectedTaskId === task.id ? "task-selector active" : "task-selector"}
+                  onClick={() => setSelectedTaskId(task.id)}
+                >
+                  <div className="task-selector-copy">
                     <strong>{task.title}</strong>
                     <div className="muted">
                       {task.sku?.name ?? "Без товара"} · {task.sourceLocation?.code ?? "—"} → {task.targetLocation?.code ?? "—"}
                     </div>
-                    {task.metadata?.documentNumber ? (
-                      <small className="field-hint">Документ {task.metadata.documentNumber}</small>
-                    ) : null}
+                    <div className="inventory-meta">
+                      <span>{taskStatusLabel[task.status]}</span>
+                      <span>Осталось: {task.remainingQuantity}</span>
+                    </div>
+                    <div className="task-progress">
+                      <div className="progress-track">
+                        <div className="progress-fill" style={{ width: `${taskProgressPercent(task)}%` }} />
+                      </div>
+                    </div>
                   </div>
                   <span className="badge neutral">{operationLabel[task.type]}</span>
                 </button>
               ))}
             </div>
           )}
-        </article>
-
-        <article className="surface-card form-surface">
-          <div className="section-heading">
-            <div>
-              <div className="panel-kicker">Шаг 2</div>
-              <h3>Подтвердите действие</h3>
-            </div>
-            {matchedSku ? <span className="badge success">{matchedSku.name}</span> : null}
-          </div>
 
           {selectedTask ? (
             <div className="selected-task-card">
-              <strong>{selectedTask.title}</strong>
-              <div className="inventory-meta">
-                <span>{operationLabel[selectedTask.type]}</span>
-                <span>План: {selectedTask.plannedQuantity}</span>
-                <span>Сделано: {selectedTask.completedQuantity}</span>
+              <div className="section-heading">
+                <div>
+                  <strong>{selectedTask.title}</strong>
+                  <div className="inventory-meta">
+                    <span>{taskStatusLabel[selectedTask.status]}</span>
+                    <span>Подтверждено: {selectedTask.completedQuantity}</span>
+                    <span>Осталось: {selectedTask.remainingQuantity}</span>
+                  </div>
+                </div>
+                <span className={`badge ${selectedTask.status === "in_progress" ? "warning" : "neutral"}`}>
+                  {selectedTaskProgress}%
+                </span>
               </div>
+
+              <div className="task-progress">
+                <div className="progress-track">
+                  <div className="progress-fill" style={{ width: `${selectedTaskProgress}%` }} />
+                </div>
+              </div>
+
               {selectedTask.metadata?.documentNumber ? (
                 <div className="inventory-meta">
                   <span>Документ: {selectedTask.metadata.documentNumber}</span>
@@ -315,6 +470,32 @@ export function WorkerPage() {
                   {selectedTask.metadata.counterparty ? <span>{selectedTask.metadata.counterparty}</span> : null}
                 </div>
               ) : null}
+
+              {selectedTask.status === "open" ? (
+                <div className="action-row">
+                  <button type="button" className="primary-button" onClick={() => void takeTask()} disabled={takingTask}>
+                    {takingTask ? "Берем..." : "Взять задачу в работу"}
+                  </button>
+                  <small className="field-hint">После старта экран откроет подтверждение товара и не даст потерять прогресс.</small>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </article>
+
+        <article className="surface-card form-surface">
+          <div className="section-heading">
+            <div>
+              <div className="panel-kicker">Шаг 2</div>
+              <h3>Подтвердите товар и действие</h3>
+            </div>
+            {matchedSku ? <span className="badge success">{matchedSku.name}</span> : null}
+          </div>
+
+          {needsTaskStart ? (
+            <div className="selected-task-card warning">
+              <strong>Сначала возьмите задачу</strong>
+              <div className="muted">Это фиксирует начало работы и показывает смене, что задача уже занята вами.</div>
             </div>
           ) : null}
 
@@ -344,8 +525,13 @@ export function WorkerPage() {
 
             <label className="field field-wide">
               <span>Штрихкод или код товара</span>
-              <input className="input" value={form.barcode} onChange={(event) => setForm({ ...form, barcode: event.target.value, skuId: "" })} placeholder="Сканируйте камерой или введите вручную" />
-              <small className="field-hint">При выборе задачи поле обычно заполняется автоматически, но его можно перепроверить сканом.</small>
+              <input
+                className="input"
+                value={form.barcode}
+                onChange={(event) => setForm({ ...form, barcode: event.target.value, skuId: "" })}
+                placeholder="Сканируйте камерой или введите вручную"
+              />
+              <small className="field-hint">Если скан не сработал, ниже можно выбрать товар поиском по названию, SKU или штрихкоду.</small>
             </label>
 
             <div className="field field-wide">
@@ -359,6 +545,27 @@ export function WorkerPage() {
                 }
               />
             </div>
+
+            <label className="field field-wide">
+              <span>Быстрый поиск товара</span>
+              <input
+                className="input"
+                value={skuSearch}
+                onChange={(event) => setSkuSearch(event.target.value)}
+                placeholder="Например кружка, BOX-001 или 4607000010011"
+              />
+            </label>
+
+            {skuMatches.length > 0 ? (
+              <div className="quick-pick-grid">
+                {skuMatches.map((sku) => (
+                  <button key={sku.id} type="button" className="ghost-button quick-pick-button" onClick={() => chooseSku(sku)}>
+                    <strong>{sku.name}</strong>
+                    <small>{sku.skuCode} · {sku.barcode}</small>
+                  </button>
+                ))}
+              </div>
+            ) : null}
 
             {form.type === "receive" ? (
               <>
@@ -434,19 +641,6 @@ export function WorkerPage() {
             </label>
           </div>
 
-          {availableTargetLocations.length > 0 ? (
-            <div className="selected-task-card">
-              <strong>Рекомендуемые целевые ячейки</strong>
-              <div className="action-row">
-                {availableTargetLocations.slice(0, 5).map((location) => (
-                  <button key={location.id} type="button" className="ghost-button" onClick={() => setForm({ ...form, targetLocationId: location.id })}>
-                    {location.code}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
           {matchedSku ? (
             <div className="selected-task-card">
               <strong>Найден товар: {matchedSku.name}</strong>
@@ -461,12 +655,31 @@ export function WorkerPage() {
           {unmatchedBarcode ? (
             <div className="selected-task-card warning">
               <strong>Код пока не распознан</strong>
-              <div className="muted">Проверьте скан. Если это не сетевой сбой, система вернет понятную ошибку и не отправит операцию в очередь автоматически.</div>
+              <div className="muted">Проверьте скан или выберите товар поиском. Если это не сетевой сбой, система вернет понятную бизнес-ошибку и не сложит ее в очередь.</div>
             </div>
           ) : null}
 
-          <button className="primary-button primary-button-wide sticky-action" onClick={() => void submit()} disabled={submitting}>
-            {submitting ? "Проводим..." : "Подтвердить операцию"}
+          {availableTargetLocations.length > 0 ? (
+            <div className="selected-task-card">
+              <strong>Быстрый выбор целевой ячейки</strong>
+              <div className="action-row">
+                {availableTargetLocations.slice(0, 5).map((location) => (
+                  <button key={location.id} type="button" className="ghost-button" onClick={() => setForm({ ...form, targetLocationId: location.id })}>
+                    {location.code}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <button className="primary-button primary-button-wide sticky-action" onClick={() => void submit()} disabled={submitting || needsTaskStart}>
+            {needsTaskStart
+              ? "Сначала взять задачу"
+              : submitting
+                ? "Проводим..."
+                : selectedTask && selectedTask.remainingQuantity <= form.quantity
+                  ? "Подтвердить и закрыть задачу"
+                  : "Подтвердить операцию"}
           </button>
         </article>
       </section>
@@ -475,7 +688,35 @@ export function WorkerPage() {
         <div className="section-heading">
           <div>
             <div className="panel-kicker">Шаг 3</div>
-            <h3>Оффлайн-очередь</h3>
+            <h3>Что уже подтверждено</h3>
+          </div>
+          <span className="badge neutral">{lastConfirmation ? "Есть новое подтверждение" : "Ждем действие"}</span>
+        </div>
+
+        {lastConfirmation ? (
+          <div className="selected-task-card success">
+            <strong>{lastConfirmation.taskTitle ?? `${operationLabel[lastConfirmation.type]} без задания`}</strong>
+            <div className="inventory-meta">
+              <span>{lastConfirmation.skuName}</span>
+              <span>{lastConfirmation.skuCode}</span>
+              <span>Подтверждено: {lastConfirmation.quantity}</span>
+            </div>
+            <div className="inventory-meta">
+              <span>Время: {new Date(lastConfirmation.createdAt).toLocaleString("ru-RU")}</span>
+              {lastConfirmation.remainingQuantity != null ? <span>Осталось: {lastConfirmation.remainingQuantity}</span> : null}
+              {lastConfirmation.taskStatus ? <span>Статус: {taskStatusLabel[lastConfirmation.taskStatus]}</span> : null}
+            </div>
+          </div>
+        ) : (
+          <div className="empty-state">После подтверждения здесь сразу появится последняя проведенная операция и остаток по задаче.</div>
+        )}
+      </section>
+
+      <section className="surface-card">
+        <div className="section-heading">
+          <div>
+            <div className="panel-kicker">Оффлайн-очередь</div>
+            <h3>Что уйдет автоматически при связи</h3>
           </div>
           <button className="ghost-button" onClick={() => void syncQueue()} disabled={isSyncing || queue.length === 0}>
             {isSyncing ? "Синхронизация..." : "Отправить сейчас"}

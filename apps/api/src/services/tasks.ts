@@ -2,7 +2,7 @@ import { PoolClient } from "pg";
 import { query } from "../db";
 import { AuthenticatedRequest } from "../auth";
 import { badRequest, forbidden, notFound } from "../utils";
-import { OperationType } from "../types";
+import { OperationType, taskStatusSchema } from "../types";
 import { z } from "zod";
 
 export const taskMetadataSchema = z
@@ -57,15 +57,16 @@ type TaskRow = {
 
 type TaskTransition = {
   id: string;
-  status: "open" | "in_progress" | "completed";
+  status: z.infer<typeof taskStatusSchema>;
   completedQuantity: number;
   plannedQuantity: number;
 };
 
 const allowedTransitions: Record<TaskTransition["status"], TaskTransition["status"][]> = {
-  open: ["open", "in_progress", "completed"],
-  in_progress: ["in_progress", "completed"],
-  completed: ["completed"]
+  open: ["open", "in_progress", "cancelled"],
+  in_progress: ["in_progress", "completed", "cancelled"],
+  completed: ["completed"],
+  cancelled: ["cancelled"]
 };
 
 function mapTaskRow(row: TaskRow) {
@@ -78,6 +79,7 @@ function mapTaskRow(row: TaskRow) {
     note: row.note,
     plannedQuantity: row.planned_quantity,
     completedQuantity: row.completed_quantity,
+    remainingQuantity: Math.max(row.planned_quantity - row.completed_quantity, 0),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     sku: row.sku_id
@@ -164,7 +166,31 @@ export async function listTasks(
     sql += ` AND (t.assigned_to = $${params.length} OR t.assigned_to IS NULL)`;
   }
 
-  sql += " ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, t.created_at ASC";
+  if (user?.role === "worker") {
+    sql += `
+      ORDER BY
+        CASE t.status
+          WHEN 'in_progress' THEN 0
+          WHEN 'open' THEN 1
+          WHEN 'completed' THEN 2
+          ELSE 3
+        END,
+        CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,
+        t.updated_at DESC
+    `;
+  } else {
+    sql += `
+      ORDER BY
+        CASE t.status
+          WHEN 'open' THEN 0
+          WHEN 'in_progress' THEN 1
+          WHEN 'completed' THEN 2
+          ELSE 3
+        END,
+        CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,
+        t.created_at ASC
+    `;
+  }
 
   const result = await query<TaskRow>(sql, params);
   return result.rows.map(mapTaskRow);
@@ -235,6 +261,10 @@ export async function transitionTaskStatus(
 
   if (user.role === "worker" && task.assigned_to && task.assigned_to !== user.userId) {
     throw forbidden("Нельзя менять статус чужого задания");
+  }
+
+  if (user.role === "worker" && nextStatus === "cancelled") {
+    throw forbidden("Кладовщик не может отменять задания. Обратитесь к администратору смены.");
   }
 
   if (!allowedTransitions[task.status].includes(nextStatus)) {

@@ -13,7 +13,8 @@ const taskTypeLabel: Record<TaskItem["type"], string> = {
 const taskStatusLabel: Record<TaskItem["status"], string> = {
   open: "Ожидает",
   in_progress: "В работе",
-  completed: "Готово"
+  completed: "Готово",
+  cancelled: "Отменено"
 };
 
 const taskPriorityLabel: Record<TaskItem["priority"], string> = {
@@ -21,6 +22,14 @@ const taskPriorityLabel: Record<TaskItem["priority"], string> = {
   normal: "Планово",
   low: "Низкий приоритет"
 };
+
+function taskProgressPercent(task: Pick<TaskItem, "plannedQuantity" | "completedQuantity">) {
+  if (task.plannedQuantity <= 0) {
+    return 0;
+  }
+
+  return Math.max(0, Math.min(100, Math.round((task.completedQuantity / task.plannedQuantity) * 100)));
+}
 
 function targetOptionsFor(type: TaskItem["type"], locations: LocationItem[], sourceLocationId: string) {
   const active = locations.filter((location) => location.active);
@@ -55,6 +64,19 @@ function sourceOptionsFor(type: TaskItem["type"], locations: LocationItem[]) {
       return active.filter((location) => ["storage", "picking", "staging"].includes(location.kind));
     case "count":
       return active;
+  }
+}
+
+function statusBadgeTone(status: TaskItem["status"]) {
+  switch (status) {
+    case "completed":
+      return "success";
+    case "in_progress":
+      return "warning";
+    case "cancelled":
+      return "danger";
+    default:
+      return "neutral";
   }
 }
 
@@ -135,7 +157,8 @@ export function TasksPage() {
     () => ({
       open: tasks.filter((task) => task.status === "open").length,
       inProgress: tasks.filter((task) => task.status === "in_progress").length,
-      completed: tasks.filter((task) => task.status === "completed").length
+      completed: tasks.filter((task) => task.status === "completed").length,
+      cancelled: tasks.filter((task) => task.status === "cancelled").length
     }),
     [tasks]
   );
@@ -180,7 +203,13 @@ export function TasksPage() {
   const updateStatus = async (taskId: string, status: TaskItem["status"]) => {
     try {
       await api.updateTaskStatus(taskId, status);
-      setNotice("Статус задания обновлен");
+      setNotice(
+        status === "in_progress"
+          ? "Задание переведено в работу"
+          : status === "cancelled"
+            ? "Задание отменено"
+            : "Статус задания обновлен"
+      );
       await load();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Не удалось обновить статус");
@@ -191,10 +220,12 @@ export function TasksPage() {
     <div className="page-stack">
       <section className="page-hero surface-hero">
         <div className="hero-main">
-          <div className="brand-kicker">Операции смены</div>
-          <h2>{user?.role === "worker" ? "Ваш список действий на смену" : "Inbound и перемещения без ручных дыр"}</h2>
+          <div className="brand-kicker">{user?.role === "worker" ? "Мои задания" : "Операции смены"}</div>
+          <h2>{user?.role === "worker" ? "Быстрый обзор того, что уже взято и что осталось сделать" : "Поток задач с понятным жизненным циклом и прогрессом"}</h2>
           <p className="hero-text">
-            Задание теперь может нести контекст приемочного документа, понятный маршрут размещения и безопасное перемещение между ячейками.
+            {user?.role === "worker"
+              ? "Сначала взять задачу, потом подтвердить товар в «Моя смена», затем сразу увидеть, что уже закрыто и что осталось."
+              : "Owner и администратор управляют потоком, а кладовщик видит только рабочий минимум и не теряется в служебных статусах."}
           </p>
         </div>
         <div className="hero-side">
@@ -202,6 +233,7 @@ export function TasksPage() {
             <div className="mini-metric"><span>Ожидает</span><strong>{taskSummary.open}</strong></div>
             <div className="mini-metric"><span>В работе</span><strong>{taskSummary.inProgress}</strong></div>
             <div className="mini-metric"><span>Готово</span><strong>{taskSummary.completed}</strong></div>
+            <div className="mini-metric"><span>Отменено</span><strong>{taskSummary.cancelled}</strong></div>
           </div>
         </div>
       </section>
@@ -217,11 +249,12 @@ export function TasksPage() {
             <option value="open">Только ожидающие</option>
             <option value="in_progress">Только в работе</option>
             <option value="completed">Только завершенные</option>
+            <option value="cancelled">Только отмененные</option>
           </select>
           <small className="field-hint">Фильтр перестраивает список сразу, без перезагрузки экрана.</small>
         </label>
         <button className="primary-button" onClick={() => void load()}>
-          Обновить список
+          {user?.role === "worker" ? "Обновить смену" : "Обновить список"}
         </button>
       </section>
 
@@ -230,7 +263,7 @@ export function TasksPage() {
           <div className="section-heading">
             <div>
               <div className="panel-kicker">Новая задача</div>
-              <h3>Поставить inbound или перемещение в смену</h3>
+              <h3>Поставить inbound, сборку или перемещение в смену</h3>
             </div>
           </div>
 
@@ -346,12 +379,12 @@ export function TasksPage() {
 
             <label className="field field-wide">
               <span>Название задания</span>
-              <input className="input" value={taskForm.title} onChange={(event) => setTaskForm({ ...taskForm, title: event.target.value })} placeholder="Например Принять коробки по УПД-145 или Разместить из RCV-01 в A-02-01" />
+              <input className="input" value={taskForm.title} onChange={(event) => setTaskForm({ ...taskForm, title: event.target.value })} placeholder="Например Собрать кружки в PACK-01 или Разместить из RCV-01 в A-02-01" />
             </label>
 
             <label className="field field-wide">
               <span>Комментарий для смены</span>
-              <textarea className="textarea" value={taskForm.note} onChange={(event) => setTaskForm({ ...taskForm, note: event.target.value })} placeholder="Что важно учесть: статус документа, приоритет, источник поставки, нюансы ячейки" />
+              <textarea className="textarea" value={taskForm.note} onChange={(event) => setTaskForm({ ...taskForm, note: event.target.value })} placeholder="Что важно учесть: приоритет, комплектность, нюансы адреса или отборочного маршрута" />
             </label>
           </div>
 
@@ -365,57 +398,84 @@ export function TasksPage() {
         {loading ? <div className="surface-card">Загружаем задания смены...</div> : null}
 
         {!loading && tasks.length === 0 ? (
-          <div className="surface-card empty-state">Заданий по текущему фильтру нет. Список выглядит чисто.</div>
+          <div className="surface-card empty-state">Заданий по текущему фильтру нет. Контур выглядит спокойно.</div>
         ) : null}
 
         {!loading &&
-          tasks.map((task) => (
-            <article key={task.id} className="task-surface">
-              <div className="section-heading">
-                <div>
-                  <div className="panel-kicker">{taskTypeLabel[task.type]}</div>
-                  <h3>{task.title}</h3>
+          tasks.map((task) => {
+            const progress = taskProgressPercent(task);
+
+            return (
+              <article key={task.id} className="task-surface">
+                <div className="section-heading">
+                  <div>
+                    <div className="panel-kicker">{taskTypeLabel[task.type]}</div>
+                    <h3>{task.title}</h3>
+                  </div>
+                  <span className={`badge ${statusBadgeTone(task.status)}`}>
+                    {taskStatusLabel[task.status]}
+                  </span>
                 </div>
-                <span className={`badge ${task.status === "completed" ? "success" : task.status === "in_progress" ? "warning" : "neutral"}`}>
-                  {taskStatusLabel[task.status]}
-                </span>
-              </div>
 
-              <div className="task-info-grid">
-                <span>Товар: {task.sku?.name ?? "Не указан"}</span>
-                <span>Откуда: {task.sourceLocation?.code ?? "—"}</span>
-                <span>Куда: {task.targetLocation?.code ?? "—"}</span>
-                <span>План: {task.plannedQuantity}</span>
-                <span>Сделано: {task.completedQuantity}</span>
-                <span>Приоритет: {taskPriorityLabel[task.priority]}</span>
-              </div>
-
-              {task.metadata?.documentNumber ? (
-                <div className="inventory-meta">
-                  <span>Документ: {task.metadata.documentNumber}</span>
-                  {task.metadata.documentDate ? <span>Дата: {task.metadata.documentDate}</span> : null}
-                  {task.metadata.counterparty ? <span>Контрагент: {task.metadata.counterparty}</span> : null}
+                <div className="task-info-grid">
+                  <span>Товар: {task.sku?.name ?? "Не указан"}</span>
+                  <span>Откуда: {task.sourceLocation?.code ?? "—"}</span>
+                  <span>Куда: {task.targetLocation?.code ?? "—"}</span>
+                  <span>План: {task.plannedQuantity}</span>
+                  <span>Сделано: {task.completedQuantity}</span>
+                  <span>Осталось: {task.remainingQuantity}</span>
+                  <span>Приоритет: {taskPriorityLabel[task.priority]}</span>
+                  {task.assignee?.fullName ? <span>Исполнитель: {task.assignee.fullName}</span> : <span>Исполнитель: не назначен</span>}
                 </div>
-              ) : task.type === "receive" ? (
-                <small className="field-hint">Приемка без документа, ad hoc inbound flow.</small>
-              ) : null}
 
-              {task.note ? <p className="muted">{task.note}</p> : null}
+                <div className="task-progress">
+                  <div className="progress-track">
+                    <div className="progress-fill" style={{ width: `${progress}%` }} />
+                  </div>
+                  <small className="field-hint">Прогресс: {progress}%</small>
+                </div>
 
-              <div className="action-row">
-                {task.status !== "in_progress" ? (
-                  <button className="ghost-button" onClick={() => void updateStatus(task.id, "in_progress")}>
-                    Взять в работу
-                  </button>
+                {task.metadata?.documentNumber ? (
+                  <div className="inventory-meta">
+                    <span>Документ: {task.metadata.documentNumber}</span>
+                    {task.metadata.documentDate ? <span>Дата: {task.metadata.documentDate}</span> : null}
+                    {task.metadata.counterparty ? <span>Контрагент: {task.metadata.counterparty}</span> : null}
+                  </div>
+                ) : task.type === "receive" ? (
+                  <small className="field-hint">Приемка без документа, ad hoc inbound flow.</small>
                 ) : null}
-                {task.status !== "completed" ? (
-                  <button className="primary-button" onClick={() => void updateStatus(task.id, "completed")}>
-                    Пометить как готово
-                  </button>
-                ) : null}
-              </div>
-            </article>
-          ))}
+
+                {task.note ? <p className="muted">{task.note}</p> : null}
+                {task.status === "cancelled" ? <div className="notice warning">Задание снято из работы. Для продолжения потребуется новое активное задание.</div> : null}
+
+                <div className="action-row">
+                  {task.status === "open" ? (
+                    <button className="ghost-button" onClick={() => void updateStatus(task.id, "in_progress")}>
+                      Взять в работу
+                    </button>
+                  ) : null}
+
+                  {user?.role !== "worker" && task.status === "in_progress" ? (
+                    <button className="primary-button" onClick={() => void updateStatus(task.id, "completed")}>
+                      Пометить как готово
+                    </button>
+                  ) : null}
+
+                  {user?.role !== "worker" && ["open", "in_progress"].includes(task.status) ? (
+                    <button className="ghost-button" onClick={() => void updateStatus(task.id, "cancelled")}>
+                      Отменить
+                    </button>
+                  ) : null}
+
+                  {user?.role === "worker" && task.status === "in_progress" ? (
+                    <button className="primary-button" onClick={() => window.location.assign("/worker")}>
+                      Открыть в моей смене
+                    </button>
+                  ) : null}
+                </div>
+              </article>
+            );
+          })}
       </section>
     </div>
   );

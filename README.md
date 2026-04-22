@@ -12,6 +12,7 @@
 - CSV/XLSX-импорт с preview, partial success и reject-отчетом, экспорт остатков, задания, движения, аудит;
 - оффлайн-очередь для рабочих операций в браузере;
 - приемка по документу и без документа, адресное размещение и идемпотентные перемещения;
+- mobile-first контур кладовщика с `Моя смена`, `Мои задания` и быстрым подтверждением товара;
 - единая дизайн-система и product-copy внутри `apps/web`.
 
 ## Что уже есть
@@ -98,6 +99,8 @@ npm run verify
 refresh/logout-проверка и owner setup wizard flow. Начиная со stage 05 туда входят preview/import integration tests
 для master data и smoke-проверка пакетного создания адресов. Начиная со stage 06 в `verify` также входят
 integration tests на `receipt -> putaway -> move`, запрет отрицательных остатков и smoke-сценарий inbound-потока.
+Начиная со stage 07 туда также входят worker integration tests на start/confirm/complete flow и smoke-сценарий
+`worker login -> start task -> confirm item -> complete task`.
 
 ## Продуктовые документы
 
@@ -115,6 +118,7 @@ integration tests на `receipt -> putaway -> move`, запрет отрицат
 - [docs/stage-04-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-04-report.md>) — итог stage 04 по owner-shell и dashboard
 - [docs/stage-05-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-05-report.md>) — итог stage 05 по master data и imports
 - [docs/stage-06-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-06-report.md>) — итог stage 06 по inbound-контуру, размещению и перемещениям
+- [docs/stage-07-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-07-report.md>) — итог stage 07 по worker-flow, сборке и жизненному циклу задач
 
 ## Основные директории
 

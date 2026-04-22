@@ -530,6 +530,13 @@ a {
   gap: 12px;
 }
 
+.task-selector-copy,
+.task-progress,
+.quick-pick-grid {
+  display: grid;
+  gap: 10px;
+}
+
 .data-row {
   padding: 14px 16px;
   border-radius: 18px;
@@ -732,6 +739,10 @@ a {
   text-align: left;
 }
 
+.task-selector-copy {
+  flex: 1 1 0;
+}
+
 .task-selector.active {
   border-color: rgba(242, 111, 50, 0.46);
   background: rgba(242, 111, 50, 0.08);
@@ -747,9 +758,46 @@ a {
   margin-bottom: 14px;
 }
 
+.selected-task-card.success {
+  background: rgba(13, 123, 83, 0.09);
+  border: 1px solid rgba(13, 123, 83, 0.16);
+}
+
 .selected-task-card.warning {
   background: rgba(182, 118, 16, 0.1);
   border: 1px solid rgba(182, 118, 16, 0.16);
+}
+
+.progress-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(30, 42, 47, 0.08);
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent) 0%, #f8b25e 100%);
+  transition: width 180ms ease;
+}
+
+.quick-pick-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.quick-pick-button {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  align-content: start;
+  min-height: 74px;
+  padding: 14px 16px;
+}
+
+.quick-pick-button small {
+  color: var(--muted);
 }
 
 .sticky-action {
@@ -927,6 +975,7 @@ a {
 
   .preview-grid,
   .inventory-grid,
+  .quick-pick-grid,
   .promise-grid,
   .credential-list {
     grid-template-columns: 1fr;

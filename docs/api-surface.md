@@ -79,3 +79,14 @@ Stage 06 расширяет поверхность API до полного inbou
   - неактивная ячейка;
   - конфликт статуса задания;
   - превышение оставшегося объема задания.
+
+## Изменения stage 07
+
+- `PATCH /api/tasks/{id}/status` теперь поддерживает lifecycle `open -> in_progress -> completed/cancelled` с role-aware guardrails;
+- worker может явно взять задачу в работу, но не может отменять ее;
+- `GET /api/tasks` и `GET /api/worker/bootstrap` возвращают `remainingQuantity`, чтобы UI мог показывать реальный остаток по задаче;
+- worker flow теперь строится на связке:
+  - `GET /api/worker/bootstrap`;
+  - `PATCH /api/tasks/{id}/status`;
+  - `POST /api/operations`;
+- smoke и integration tests покрывают сценарий `worker login -> start task -> confirm item -> complete task`.

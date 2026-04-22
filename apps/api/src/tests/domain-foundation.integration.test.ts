@@ -16,7 +16,7 @@ async function waitForDatabase() {
       );
 
       if (
-        Number(readiness.rows[0]?.migrations ?? 0) >= 4 &&
+        Number(readiness.rows[0]?.migrations ?? 0) >= 5 &&
         Number(readiness.rows[0]?.barcodes ?? 0) >= 3
       ) {
         return;
@@ -78,7 +78,8 @@ test("domain foundation tables and constraints are applied", async () => {
     "001_init.sql",
     "002_domain_foundation.sql",
     "003_auth_rbac_setup.sql",
-    "004_task_metadata_and_inbound_rules.sql"
+    "004_task_metadata_and_inbound_rules.sql",
+    "005_task_worker_flow.sql"
   ]);
 
   const barcodeResult = await query<{ barcode_count: string }>(

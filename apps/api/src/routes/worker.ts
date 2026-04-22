@@ -52,7 +52,10 @@ workerRouter.get("/bootstrap", async (req: AuthenticatedRequest, res, next) => {
           WHERE t.warehouse_id = $1
             AND t.status IN ('open', 'in_progress')
             AND ($2 IN ('owner', 'admin') OR t.assigned_to = $3 OR t.assigned_to IS NULL)
-          ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, t.created_at ASC
+          ORDER BY
+            CASE t.status WHEN 'in_progress' THEN 0 WHEN 'open' THEN 1 ELSE 2 END,
+            CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,
+            t.updated_at DESC
         `,
         [warehouseId, req.user!.role, req.user!.userId]
       ),
@@ -110,6 +113,7 @@ workerRouter.get("/bootstrap", async (req: AuthenticatedRequest, res, next) => {
         note: row.note,
         plannedQuantity: row.planned_quantity,
         completedQuantity: row.completed_quantity,
+        remainingQuantity: Math.max(row.planned_quantity - row.completed_quantity, 0),
         sku: row.sku_id
           ? {
               id: row.sku_id,

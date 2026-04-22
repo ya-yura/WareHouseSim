@@ -53,7 +53,7 @@ async function waitForApi() {
 
       if (
         response.ok &&
-        Number(dbReady.rows[0]?.migrations ?? 0) >= 4 &&
+        Number(dbReady.rows[0]?.migrations ?? 0) >= 5 &&
         Number(dbReady.rows[0]?.sessions ?? 0) >= 1 &&
         Number(dbReady.rows[0]?.admins ?? 0) >= 1
       ) {

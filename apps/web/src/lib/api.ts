@@ -214,12 +214,13 @@ export interface StockItem {
 export interface TaskItem {
   id: string;
   type: "receive" | "putaway" | "pick" | "count" | "transfer";
-  status: "open" | "in_progress" | "completed";
+  status: "open" | "in_progress" | "completed" | "cancelled";
   priority: "low" | "normal" | "high";
   title: string;
   note: string;
   plannedQuantity: number;
   completedQuantity: number;
+  remainingQuantity: number;
   sku: Pick<SkuItem, "id" | "skuCode" | "barcode" | "name"> | null;
   sourceLocation: Pick<LocationItem, "id" | "code"> | null;
   targetLocation: Pick<LocationItem, "id" | "code"> | null;
@@ -275,7 +276,7 @@ export interface OperationResponse {
   replayed: boolean;
   taskState: {
     id: string;
-    status: "open" | "in_progress" | "completed";
+    status: "open" | "in_progress" | "completed" | "cancelled";
     completedQuantity: number;
     plannedQuantity: number;
   } | null;

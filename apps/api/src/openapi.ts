@@ -2,9 +2,9 @@ export const openApiSpec = {
   openapi: "3.1.0",
   info: {
     title: "Sklad Start API",
-    version: "0.6.0",
+    version: "0.7.0",
     description:
-      "Contract skeleton for the current MVP backend surface with auth, RBAC, dashboard, master data, inbound flows and idempotent warehouse operations."
+      "Contract skeleton for the current MVP backend surface with auth, RBAC, dashboard, inbound flows and worker-oriented task execution."
   },
   servers: [
     {
@@ -156,7 +156,7 @@ export const openApiSpec = {
     },
     "/api/tasks/{id}/status": {
       patch: {
-        summary: "Transition task status",
+        summary: "Transition task status, including worker start and manager cancellation flows",
         security: [{ bearerAuth: [] }]
       }
     },
@@ -174,7 +174,7 @@ export const openApiSpec = {
     },
     "/api/worker/bootstrap": {
       get: {
-        summary: "Worker mobile bootstrap payload",
+        summary: "Worker mobile bootstrap payload for My Shift flow",
         security: [{ bearerAuth: [] }]
       }
     },

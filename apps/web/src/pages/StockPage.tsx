@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, LocationItem, StockItem } from "../lib/api";
 import { useSession } from "../lib/session";
 
@@ -10,6 +10,15 @@ export function StockPage() {
   const [locationId, setLocationId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const stockSummary = useMemo(
+    () => ({
+      rows: rows.length,
+      totalUnits: rows.reduce((sum, row) => sum + row.quantity, 0),
+      locations: new Set(rows.map((row) => row.location.id)).size
+    }),
+    [rows]
+  );
 
   const load = async () => {
     try {
@@ -51,10 +60,11 @@ export function StockPage() {
       <section className="page-hero surface-hero">
         <div className="hero-main">
           <div className="brand-kicker">Остатки</div>
-          <h2>Где лежит товар и сколько его осталось прямо сейчас</h2>
+          <h2>{user?.role === "worker" ? "Быстрая сверка по товару и ячейке прямо во время смены" : "Где лежит товар и сколько его осталось прямо сейчас"}</h2>
           <p className="hero-text">
-            Поиск работает по названию, артикулу, штрихкоду и коду ячейки. Для быстрой сверки можно сразу
-            выгрузить свежий CSV.
+            {user?.role === "worker"
+              ? "После подтверждения товара можно сразу проверить ячейку, остаток и не переключаться в owner-контур."
+              : "Поиск работает по названию, артикулу, штрихкоду и коду ячейки. Для быстрой сверки можно сразу выгрузить свежий CSV."}
           </p>
         </div>
         <div className="hero-side">
@@ -62,7 +72,13 @@ export function StockPage() {
             <button className="ghost-button" onClick={() => void exportCsv()}>
               Выгрузить CSV
             </button>
-          ) : null}
+          ) : (
+            <div className="mini-metric-stack">
+              <div className="mini-metric"><span>Строк</span><strong>{stockSummary.rows}</strong></div>
+              <div className="mini-metric"><span>Единиц</span><strong>{stockSummary.totalUnits}</strong></div>
+              <div className="mini-metric"><span>Ячеек</span><strong>{stockSummary.locations}</strong></div>
+            </div>
+          )}
         </div>
       </section>
 

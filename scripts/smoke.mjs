@@ -86,6 +86,27 @@ async function postJson(url, token, payload, label, validate = (response) => res
   };
 }
 
+async function patchJson(url, token, payload, label, validate = (response) => response.ok) {
+  const response = await waitForResponse(
+    url,
+    {
+      method: "PATCH",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify(payload)
+    },
+    validate,
+    label
+  );
+
+  return {
+    response,
+    payload: await response.json()
+  };
+}
+
 const healthResponse = await waitForResponse(
   `${apiBaseUrl}/health`,
   {},
@@ -186,8 +207,11 @@ ensure(Array.isArray(workerBootstrap.tasks), "Worker bootstrap does not contain 
 const locations = await fetchJson(`${apiBaseUrl}/locations`, owner.token, "Locations");
 const receivingLocation = locations.find((location) => location.active && location.kind === "receiving");
 const storageLocations = locations.filter((location) => location.active && location.kind === "storage");
+const stagingLocation = locations.find((location) => location.active && location.kind === "staging");
 ensure(receivingLocation, "Smoke inbound flow requires an active receiving location");
 ensure(storageLocations.length >= 2, "Smoke inbound flow requires at least two active storage locations");
+ensure(stagingLocation, "Smoke worker flow requires an active staging location");
+ensure(typeof worker.user?.id === "string", "Worker login payload does not contain user id");
 
 const inboundSuffix = `SMK-INB-${Date.now().toString(36).toUpperCase()}`;
 const createdSku = await postJson(
@@ -265,6 +289,72 @@ ensure(inboundReceiving?.quantity === 2, "Smoke inbound stock mismatch in receiv
 ensure(inboundStorageOne?.quantity === 3, "Smoke inbound stock mismatch in first storage location");
 ensure(inboundStorageTwo?.quantity === 2, "Smoke inbound stock mismatch in second storage location");
 
+const workerTask = await postJson(
+  `${apiBaseUrl}/tasks`,
+  owner.token,
+  {
+    type: "pick",
+    title: `Собрать ${inboundSuffix} в PACK`,
+    note: "Smoke worker execution flow",
+    priority: "high",
+    skuId: inboundSkuId,
+    sourceLocationId: storageLocations[0].id,
+    targetLocationId: stagingLocation.id,
+    plannedQuantity: 2,
+    assignedTo: worker.user.id
+  },
+  "Smoke worker task creation"
+);
+
+ensure(typeof workerTask.payload.id === "string", "Smoke worker task creation did not return task id");
+
+const startedTask = await patchJson(
+  `${apiBaseUrl}/tasks/${workerTask.payload.id}/status`,
+  worker.token,
+  {
+    status: "in_progress"
+  },
+  "Smoke worker task start"
+);
+
+ensure(startedTask.response.status === 200, "Smoke worker task did not start");
+
+const workerConfirmation = await postJson(
+  `${apiBaseUrl}/operations`,
+  worker.token,
+  {
+    type: "pick",
+    taskId: workerTask.payload.id,
+    barcode: inboundSuffix,
+    quantity: 2,
+    clientOperationId: crypto.randomUUID()
+  },
+  "Smoke worker confirm item"
+);
+
+ensure(workerConfirmation.response.status === 201, "Smoke worker confirmation did not create a movement");
+ensure(workerConfirmation.payload.taskState?.status === "completed", "Smoke worker task was not completed");
+
+const workerCompletedTasks = await fetchJson(
+  `${apiBaseUrl}/tasks?status=completed`,
+  worker.token,
+  "Smoke worker completed tasks"
+);
+ensure(
+  workerCompletedTasks.some((task) => task.id === workerTask.payload.id),
+  "Smoke worker completed task is not visible in worker task list"
+);
+
+const workerFlowStock = await fetchJson(
+  `${apiBaseUrl}/stock?search=${encodeURIComponent(inboundSuffix)}`,
+  owner.token,
+  "Smoke worker flow stock"
+);
+const workerStorageOne = workerFlowStock.find((row) => row.location.id === storageLocations[0].id);
+const workerPack = workerFlowStock.find((row) => row.location.id === stagingLocation.id);
+ensure(workerStorageOne?.quantity === 1, "Smoke worker flow stock mismatch in pick source");
+ensure(workerPack?.quantity === 2, "Smoke worker flow stock mismatch in staging target");
+
 console.log("Smoke verification passed.");
 console.log(
   JSON.stringify(
@@ -282,6 +372,12 @@ console.log(
         receiving: inboundReceiving?.quantity ?? 0,
         storageA: inboundStorageOne?.quantity ?? 0,
         storageB: inboundStorageTwo?.quantity ?? 0
+      },
+      workerFlow: {
+        startedTaskId: workerTask.payload.id,
+        completedTaskVisible: workerCompletedTasks.length,
+        sourceAfterPick: workerStorageOne?.quantity ?? 0,
+        stagingAfterPick: workerPack?.quantity ?? 0
       }
     },
     null,

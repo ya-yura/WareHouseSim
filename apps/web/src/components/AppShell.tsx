@@ -187,7 +187,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       return "Сначала движение смены, потом детализация. Owner-only зоны остаются за владельцем.";
     }
 
-    return currentItem?.caption ?? "Рабочий ритм без лишних переключений.";
+    return "Три шага на смену: взять задачу, подтвердить товар, сразу увидеть остаток и прогресс.";
   }, [currentItem?.caption, user?.role]);
 
   return (

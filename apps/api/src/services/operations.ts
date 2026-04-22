@@ -45,7 +45,7 @@ export type OperationInput = z.infer<typeof operationSchema>;
 type TaskRow = {
   id: string;
   type: z.infer<typeof taskTypeSchema>;
-  status: "open" | "in_progress" | "completed";
+  status: "open" | "in_progress" | "completed" | "cancelled";
   planned_quantity: number;
   completed_quantity: number;
   assigned_to: string | null;
@@ -164,6 +164,10 @@ function mergeReceiptMetadata(taskMetadata: Record<string, unknown>, input: Oper
 function ensureTaskConsistency(task: TaskRow, input: OperationInput, skuId: string, actor: AuthUser) {
   if (task.status === "completed") {
     throw badRequest("Конфликт статуса: задание уже завершено. Обновите список смены.");
+  }
+
+  if (task.status === "cancelled") {
+    throw badRequest("Конфликт статуса: задание отменено. Возьмите новое задание у администратора смены.");
   }
 
   if (task.type !== input.type) {
