@@ -22,6 +22,42 @@ const taskPriorityLabel: Record<TaskItem["priority"], string> = {
   low: "Низкий приоритет"
 };
 
+function targetOptionsFor(type: TaskItem["type"], locations: LocationItem[], sourceLocationId: string) {
+  const active = locations.filter((location) => location.active);
+  const byKind = (kinds: Array<LocationItem["kind"]>) =>
+    active.filter((location) => kinds.includes(location.kind) && location.id !== sourceLocationId);
+
+  switch (type) {
+    case "receive":
+      return byKind(["receiving", "staging"]).length > 0 ? byKind(["receiving", "staging"]) : active;
+    case "putaway":
+      return byKind(["storage", "picking"]);
+    case "transfer":
+      return active.filter((location) => location.id !== sourceLocationId);
+    case "pick":
+      return byKind(["staging", "picking", "storage"]);
+    case "count":
+      return [];
+  }
+}
+
+function sourceOptionsFor(type: TaskItem["type"], locations: LocationItem[]) {
+  const active = locations.filter((location) => location.active);
+
+  switch (type) {
+    case "receive":
+      return [];
+    case "putaway":
+      return active.filter((location) => ["receiving", "staging"].includes(location.kind));
+    case "transfer":
+      return active;
+    case "pick":
+      return active.filter((location) => ["storage", "picking", "staging"].includes(location.kind));
+    case "count":
+      return active;
+  }
+}
+
 export function TasksPage() {
   const { user } = useSession();
   const [tasks, setTasks] = useState<TaskItem[]>([]);
@@ -41,12 +77,17 @@ export function TasksPage() {
     sourceLocationId: "",
     targetLocationId: "",
     plannedQuantity: 1,
-    assignedTo: ""
+    assignedTo: "",
+    documentNumber: "",
+    documentDate: "",
+    counterparty: "",
+    sourceLabel: ""
   });
 
   const load = async () => {
     try {
       setLoading(true);
+      setError("");
       const taskRows = await api.getTasks({ status: statusFilter || undefined });
       setTasks(taskRows);
 
@@ -56,9 +97,9 @@ export function TasksPage() {
           api.getLocations(),
           api.getUsers()
         ]);
-        setSkus(skuRows);
+        setSkus(skuRows.filter((item) => item.active));
         setLocations(locationRows);
-        setUsers(userRows);
+        setUsers(userRows.filter((row) => row.status === "active"));
       }
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Не удалось загрузить задания");
@@ -70,6 +111,25 @@ export function TasksPage() {
   useEffect(() => {
     void load();
   }, [statusFilter, user?.role]);
+
+  const availableSourceLocations = useMemo(
+    () => sourceOptionsFor(taskForm.type, locations),
+    [taskForm.type, locations]
+  );
+  const availableTargetLocations = useMemo(
+    () => targetOptionsFor(taskForm.type, locations, taskForm.sourceLocationId),
+    [taskForm.type, locations, taskForm.sourceLocationId]
+  );
+
+  useEffect(() => {
+    if (taskForm.sourceLocationId && !availableSourceLocations.some((row) => row.id === taskForm.sourceLocationId)) {
+      setTaskForm((current) => ({ ...current, sourceLocationId: "" }));
+    }
+
+    if (taskForm.targetLocationId && !availableTargetLocations.some((row) => row.id === taskForm.targetLocationId)) {
+      setTaskForm((current) => ({ ...current, targetLocationId: "" }));
+    }
+  }, [availableSourceLocations, availableTargetLocations, taskForm.sourceLocationId, taskForm.targetLocationId]);
 
   const taskSummary = useMemo(
     () => ({
@@ -89,7 +149,11 @@ export function TasksPage() {
         skuId: taskForm.skuId || null,
         sourceLocationId: taskForm.sourceLocationId || null,
         targetLocationId: taskForm.targetLocationId || null,
-        assignedTo: taskForm.assignedTo || null
+        assignedTo: taskForm.assignedTo || null,
+        documentNumber: taskForm.documentNumber || null,
+        documentDate: taskForm.documentDate || null,
+        counterparty: taskForm.counterparty || null,
+        sourceLabel: taskForm.sourceLabel || null
       });
       setTaskForm({
         type: "receive",
@@ -100,7 +164,11 @@ export function TasksPage() {
         sourceLocationId: "",
         targetLocationId: "",
         plannedQuantity: 1,
-        assignedTo: ""
+        assignedTo: "",
+        documentNumber: "",
+        documentDate: "",
+        counterparty: "",
+        sourceLabel: ""
       });
       setNotice("Задание добавлено в смену");
       await load();
@@ -124,25 +192,16 @@ export function TasksPage() {
       <section className="page-hero surface-hero">
         <div className="hero-main">
           <div className="brand-kicker">Операции смены</div>
-          <h2>{user?.role === "worker" ? "Ваш список действий на смену" : "Работа, которую команда видит без созвонов"}</h2>
+          <h2>{user?.role === "worker" ? "Ваш список действий на смену" : "Inbound и перемещения без ручных дыр"}</h2>
           <p className="hero-text">
-            Каждое задание описывает конкретный следующий шаг: что сделать, с каким товаром и между какими зонами.
+            Задание теперь может нести контекст приемочного документа, понятный маршрут размещения и безопасное перемещение между ячейками.
           </p>
         </div>
         <div className="hero-side">
           <div className="mini-metric-stack">
-            <div className="mini-metric">
-              <span>Ожидает</span>
-              <strong>{taskSummary.open}</strong>
-            </div>
-            <div className="mini-metric">
-              <span>В работе</span>
-              <strong>{taskSummary.inProgress}</strong>
-            </div>
-            <div className="mini-metric">
-              <span>Готово</span>
-              <strong>{taskSummary.completed}</strong>
-            </div>
+            <div className="mini-metric"><span>Ожидает</span><strong>{taskSummary.open}</strong></div>
+            <div className="mini-metric"><span>В работе</span><strong>{taskSummary.inProgress}</strong></div>
+            <div className="mini-metric"><span>Готово</span><strong>{taskSummary.completed}</strong></div>
           </div>
         </div>
       </section>
@@ -171,7 +230,7 @@ export function TasksPage() {
           <div className="section-heading">
             <div>
               <div className="panel-kicker">Новая задача</div>
-              <h3>Поставить операцию в смену</h3>
+              <h3>Поставить inbound или перемещение в смену</h3>
             </div>
           </div>
 
@@ -220,29 +279,38 @@ export function TasksPage() {
               </select>
             </label>
 
-            <label className="field">
-              <span>Откуда</span>
-              <select className="input" value={taskForm.sourceLocationId} onChange={(event) => setTaskForm({ ...taskForm, sourceLocationId: event.target.value })}>
-                <option value="">Не указано</option>
-                {locations.map((location) => (
-                  <option key={location.id} value={location.id}>
-                    {location.code}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {availableSourceLocations.length > 0 ? (
+              <label className="field">
+                <span>Откуда</span>
+                <select className="input" value={taskForm.sourceLocationId} onChange={(event) => setTaskForm({ ...taskForm, sourceLocationId: event.target.value })}>
+                  <option value="">Не указано</option>
+                  {availableSourceLocations.map((location) => (
+                    <option key={location.id} value={location.id}>
+                      {location.code}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
 
-            <label className="field">
-              <span>Куда</span>
-              <select className="input" value={taskForm.targetLocationId} onChange={(event) => setTaskForm({ ...taskForm, targetLocationId: event.target.value })}>
-                <option value="">Не указано</option>
-                {locations.map((location) => (
-                  <option key={location.id} value={location.id}>
-                    {location.code}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {availableTargetLocations.length > 0 ? (
+              <label className="field">
+                <span>Куда</span>
+                <select className="input" value={taskForm.targetLocationId} onChange={(event) => setTaskForm({ ...taskForm, targetLocationId: event.target.value })}>
+                  <option value="">Не указано</option>
+                  {availableTargetLocations.map((location) => (
+                    <option key={location.id} value={location.id}>
+                      {location.code} · {location.zone}
+                    </option>
+                  ))}
+                </select>
+                <small className="field-hint">
+                  {taskForm.type === "putaway"
+                    ? "Для размещения доступны только активные адреса хранения."
+                    : "Список уже отфильтрован под выбранный тип операции."}
+                </small>
+              </label>
+            ) : null}
 
             <label className="field">
               <span>Количество</span>
@@ -255,25 +323,35 @@ export function TasksPage() {
               />
             </label>
 
+            {taskForm.type === "receive" ? (
+              <>
+                <label className="field">
+                  <span>Номер документа</span>
+                  <input className="input" value={taskForm.documentNumber} onChange={(event) => setTaskForm({ ...taskForm, documentNumber: event.target.value })} placeholder="Оставьте пустым для приемки без документа" />
+                </label>
+                <label className="field">
+                  <span>Дата документа</span>
+                  <input className="input" type="date" value={taskForm.documentDate} onChange={(event) => setTaskForm({ ...taskForm, documentDate: event.target.value })} />
+                </label>
+                <label className="field">
+                  <span>Контрагент</span>
+                  <input className="input" value={taskForm.counterparty} onChange={(event) => setTaskForm({ ...taskForm, counterparty: event.target.value })} placeholder="Поставщик или отправитель" />
+                </label>
+                <label className="field">
+                  <span>Источник поставки</span>
+                  <input className="input" value={taskForm.sourceLabel} onChange={(event) => setTaskForm({ ...taskForm, sourceLabel: event.target.value })} placeholder="Машина, рампа, курьер" />
+                </label>
+              </>
+            ) : null}
+
             <label className="field field-wide">
               <span>Название задания</span>
-              <input
-                className="input"
-                value={taskForm.title}
-                onChange={(event) => setTaskForm({ ...taskForm, title: event.target.value })}
-                placeholder="Например Разместить коробки из приемки в A-01"
-              />
-              <small className="field-hint">Заголовок должен звучать как понятное действие, а не как служебная запись.</small>
+              <input className="input" value={taskForm.title} onChange={(event) => setTaskForm({ ...taskForm, title: event.target.value })} placeholder="Например Принять коробки по УПД-145 или Разместить из RCV-01 в A-02-01" />
             </label>
 
             <label className="field field-wide">
               <span>Комментарий для смены</span>
-              <textarea
-                className="textarea"
-                value={taskForm.note}
-                onChange={(event) => setTaskForm({ ...taskForm, note: event.target.value })}
-                placeholder="Что важно учесть: приоритет клиента, пометку по партии, особенности упаковки"
-              />
+              <textarea className="textarea" value={taskForm.note} onChange={(event) => setTaskForm({ ...taskForm, note: event.target.value })} placeholder="Что важно учесть: статус документа, приоритет, источник поставки, нюансы ячейки" />
             </label>
           </div>
 
@@ -298,11 +376,7 @@ export function TasksPage() {
                   <div className="panel-kicker">{taskTypeLabel[task.type]}</div>
                   <h3>{task.title}</h3>
                 </div>
-                <span
-                  className={`badge ${
-                    task.status === "completed" ? "success" : task.status === "in_progress" ? "warning" : "neutral"
-                  }`}
-                >
+                <span className={`badge ${task.status === "completed" ? "success" : task.status === "in_progress" ? "warning" : "neutral"}`}>
                   {taskStatusLabel[task.status]}
                 </span>
               </div>
@@ -315,6 +389,16 @@ export function TasksPage() {
                 <span>Сделано: {task.completedQuantity}</span>
                 <span>Приоритет: {taskPriorityLabel[task.priority]}</span>
               </div>
+
+              {task.metadata?.documentNumber ? (
+                <div className="inventory-meta">
+                  <span>Документ: {task.metadata.documentNumber}</span>
+                  {task.metadata.documentDate ? <span>Дата: {task.metadata.documentDate}</span> : null}
+                  {task.metadata.counterparty ? <span>Контрагент: {task.metadata.counterparty}</span> : null}
+                </div>
+              ) : task.type === "receive" ? (
+                <small className="field-hint">Приемка без документа, ad hoc inbound flow.</small>
+              ) : null}
 
               {task.note ? <p className="muted">{task.note}</p> : null}
 

@@ -2,8 +2,9 @@ export const openApiSpec = {
   openapi: "3.1.0",
   info: {
     title: "Sklad Start API",
-    version: "0.5.0",
-    description: "Contract skeleton for the current MVP backend surface with auth, RBAC, dashboard, master data and imports."
+    version: "0.6.0",
+    description:
+      "Contract skeleton for the current MVP backend surface with auth, RBAC, dashboard, master data, inbound flows and idempotent warehouse operations."
   },
   servers: [
     {
@@ -149,7 +150,7 @@ export const openApiSpec = {
         security: [{ bearerAuth: [] }]
       },
       post: {
-        summary: "Create task",
+        summary: "Create task with optional receipt document metadata",
         security: [{ bearerAuth: [] }]
       }
     },
@@ -179,7 +180,7 @@ export const openApiSpec = {
     },
     "/api/operations": {
       post: {
-        summary: "Execute warehouse operation",
+        summary: "Execute idempotent warehouse operation with stock and audit updates",
         security: [{ bearerAuth: [] }]
       }
     },

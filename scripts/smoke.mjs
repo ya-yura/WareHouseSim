@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+
 const apiBaseUrl = process.env.API_URL ?? "http://localhost:4000/api";
 const webBaseUrl = process.env.WEB_URL ?? "http://localhost:5173";
 
@@ -61,6 +63,27 @@ async function fetchJson(url, token, label) {
   );
 
   return response.json();
+}
+
+async function postJson(url, token, payload, label, validate = (response) => response.ok) {
+  const response = await waitForResponse(
+    url,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify(payload)
+    },
+    validate,
+    label
+  );
+
+  return {
+    response,
+    payload: await response.json()
+  };
 }
 
 const healthResponse = await waitForResponse(
@@ -160,6 +183,88 @@ const workerBootstrapResponse = await waitForResponse(
 const workerBootstrap = await workerBootstrapResponse.json();
 ensure(Array.isArray(workerBootstrap.tasks), "Worker bootstrap does not contain tasks array");
 
+const locations = await fetchJson(`${apiBaseUrl}/locations`, owner.token, "Locations");
+const receivingLocation = locations.find((location) => location.active && location.kind === "receiving");
+const storageLocations = locations.filter((location) => location.active && location.kind === "storage");
+ensure(receivingLocation, "Smoke inbound flow requires an active receiving location");
+ensure(storageLocations.length >= 2, "Smoke inbound flow requires at least two active storage locations");
+
+const inboundSuffix = `SMK-INB-${Date.now().toString(36).toUpperCase()}`;
+const createdSku = await postJson(
+  `${apiBaseUrl}/skus`,
+  owner.token,
+  {
+    skuCode: inboundSuffix,
+    barcode: inboundSuffix,
+    name: `Smoke inbound ${inboundSuffix}`,
+    unit: "шт",
+    reorderPoint: 1
+  },
+  "Smoke SKU creation"
+);
+
+ensure(typeof createdSku.payload.id === "string", "Smoke SKU creation did not return SKU id");
+
+const inboundSkuId = createdSku.payload.id;
+const receiptResult = await postJson(
+  `${apiBaseUrl}/operations`,
+  owner.token,
+  {
+    type: "receive",
+    skuId: inboundSkuId,
+    targetLocationId: receivingLocation.id,
+    quantity: 7,
+    clientOperationId: crypto.randomUUID()
+  },
+  "Smoke receipt"
+);
+
+ensure(receiptResult.response.status === 201, "Smoke receipt did not create a movement");
+
+const putawayResult = await postJson(
+  `${apiBaseUrl}/operations`,
+  owner.token,
+  {
+    type: "putaway",
+    skuId: inboundSkuId,
+    sourceLocationId: receivingLocation.id,
+    targetLocationId: storageLocations[0].id,
+    quantity: 5,
+    clientOperationId: crypto.randomUUID()
+  },
+  "Smoke putaway"
+);
+
+ensure(putawayResult.response.status === 201, "Smoke putaway did not create a movement");
+
+const transferResult = await postJson(
+  `${apiBaseUrl}/operations`,
+  owner.token,
+  {
+    type: "transfer",
+    skuId: inboundSkuId,
+    sourceLocationId: storageLocations[0].id,
+    targetLocationId: storageLocations[1].id,
+    quantity: 2,
+    clientOperationId: crypto.randomUUID()
+  },
+  "Smoke transfer"
+);
+
+ensure(transferResult.response.status === 201, "Smoke transfer did not create a movement");
+
+const inboundStock = await fetchJson(
+  `${apiBaseUrl}/stock?search=${encodeURIComponent(inboundSuffix)}`,
+  owner.token,
+  "Smoke inbound stock"
+);
+const inboundReceiving = inboundStock.find((row) => row.location.id === receivingLocation.id);
+const inboundStorageOne = inboundStock.find((row) => row.location.id === storageLocations[0].id);
+const inboundStorageTwo = inboundStock.find((row) => row.location.id === storageLocations[1].id);
+ensure(inboundReceiving?.quantity === 2, "Smoke inbound stock mismatch in receiving location");
+ensure(inboundStorageOne?.quantity === 3, "Smoke inbound stock mismatch in first storage location");
+ensure(inboundStorageTwo?.quantity === 2, "Smoke inbound stock mismatch in second storage location");
+
 console.log("Smoke verification passed.");
 console.log(
   JSON.stringify(
@@ -170,8 +275,14 @@ console.log(
       skuCount: dashboard.stats.skuCount,
       nextActions: dashboard.nextActions.length,
       bulkLocationsCreated: bulkLocationResult.summary.created,
+      inboundSku: inboundSuffix,
       ownerRoutesChecked: ownerRoutes.length,
-      workerTasks: workerBootstrap.tasks.length
+      workerTasks: workerBootstrap.tasks.length,
+      inboundFlow: {
+        receiving: inboundReceiving?.quantity ?? 0,
+        storageA: inboundStorageOne?.quantity ?? 0,
+        storageB: inboundStorageTwo?.quantity ?? 0
+      }
     },
     null,
     2

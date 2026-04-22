@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, OperationInput } from "../lib/api";
+import { api, ApiError, OperationInput } from "../lib/api";
 import { enqueueOperation, loadQueue, PendingOperation, saveQueue } from "../lib/offlineQueue";
 
 export function useOfflineQueue(onSynced?: () => Promise<void> | void) {
@@ -25,6 +25,11 @@ export function useOfflineQueue(onSynced?: () => Promise<void> | void) {
       try {
         await api.postOperation(item.payload);
       } catch (error) {
+        if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+          setSyncError(`${error.message}. Операция удалена из очереди, потому что это бизнес-конфликт, а не проблема связи.`);
+          continue;
+        }
+
         remaining.push(item);
         setSyncError(error instanceof Error ? error.message : "Не удалось синхронизировать очередь");
       }

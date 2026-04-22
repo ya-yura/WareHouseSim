@@ -11,15 +11,17 @@
 - PostgreSQL + Express API + React/Vite UI;
 - CSV/XLSX-импорт с preview, partial success и reject-отчетом, экспорт остатков, задания, движения, аудит;
 - оффлайн-очередь для рабочих операций в браузере;
+- приемка по документу и без документа, адресное размещение и идемпотентные перемещения;
 - единая дизайн-система и product-copy внутри `apps/web`.
 
 ## Что уже есть
 
 - приемка;
+- приемка по документу и без документа;
 - размещение;
 - сборка;
 - инвентаризация;
-- перемещение;
+- перемещение с защитой от двойного применения;
 - товары, штрихкоды, адреса, пользователи и параметры склада;
 - пакетная генерация адресной сетки;
 - остатки по ячейкам;
@@ -94,7 +96,8 @@ npm run verify
 Команда соберет оба приложения, поднимет контейнеры и выполнит smoke-проверку `health`, web-root, логина и dashboard.
 Начиная со stage 03 в `verify` также входят auth/RBAC integration tests, smoke логин владельца и кладовщика,
 refresh/logout-проверка и owner setup wizard flow. Начиная со stage 05 туда входят preview/import integration tests
-для master data и smoke-проверка пакетного создания адресов.
+для master data и smoke-проверка пакетного создания адресов. Начиная со stage 06 в `verify` также входят
+integration tests на `receipt -> putaway -> move`, запрет отрицательных остатков и smoke-сценарий inbound-потока.
 
 ## Продуктовые документы
 
@@ -104,12 +107,14 @@ refresh/logout-проверка и owner setup wizard flow. Начиная со 
 - [docs/user-guide.md](</O:/Dev/sklad-start/products/sklad-start/docs/user-guide.md>) — инструкция по использованию продукта
 - [docs/domain-data-model.md](</O:/Dev/sklad-start/products/sklad-start/docs/domain-data-model.md>) — текущая доменная модель, инварианты и карта соответствия ТЗ
 - [docs/api-surface.md](</O:/Dev/sklad-start/products/sklad-start/docs/api-surface.md>) — текущий API surface и ссылка на OpenAPI skeleton
+- [docs/stock-business-rules.md](</O:/Dev/sklad-start/products/sklad-start/docs/stock-business-rules.md>) — правила по остаткам, конфликтам статусов и идемпотентности операций
 - [docs/e2e-verification-2026-04-21.md](</O:/Dev/sklad-start/products/sklad-start/docs/e2e-verification-2026-04-21.md>) — отчет по сквозной пользовательской проверке
 - [docs/build-prompts/README.md](</O:/Dev/sklad-start/products/sklad-start/docs/build-prompts/README.md>) — последовательность атомарных промптов для поэтапной сборки и развития продукта
 - [docs/import-templates/README.md](</O:/Dev/sklad-start/products/sklad-start/docs/import-templates/README.md>) — формат файлов импорта и примерные CSV/XLSX-шаблоны
 - [docs/stage-03-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-03-report.md>) — итог stage 03 по auth, RBAC и setup wizard
 - [docs/stage-04-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-04-report.md>) — итог stage 04 по owner-shell и dashboard
 - [docs/stage-05-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-05-report.md>) — итог stage 05 по master data и imports
+- [docs/stage-06-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-06-report.md>) — итог stage 06 по inbound-контуру, размещению и перемещениям
 
 ## Основные директории
 

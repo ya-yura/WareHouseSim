@@ -3,7 +3,7 @@ import { z } from "zod";
 import { AuthenticatedRequest, requireRole } from "../auth";
 import { withTransaction } from "../db";
 import { recordAudit } from "../services/inventory";
-import { createTask, listTasks, transitionTaskStatus } from "../services/tasks";
+import { createTask, listTasks, taskMetadataSchema, transitionTaskStatus } from "../services/tasks";
 import { prioritySchema, taskStatusSchema, taskTypeSchema } from "../types";
 
 export const tasksRouter = Router();
@@ -17,7 +17,11 @@ const taskSchema = z.object({
   sourceLocationId: z.string().uuid().nullable().optional(),
   targetLocationId: z.string().uuid().nullable().optional(),
   plannedQuantity: z.coerce.number().int().min(0).default(0),
-  assignedTo: z.string().uuid().nullable().optional()
+  assignedTo: z.string().uuid().nullable().optional(),
+  documentNumber: z.string().trim().min(2).max(80).nullable().optional(),
+  documentDate: z.string().trim().min(4).max(32).nullable().optional(),
+  counterparty: z.string().trim().min(2).max(120).nullable().optional(),
+  sourceLabel: z.string().trim().min(2).max(120).nullable().optional()
 });
 
 tasksRouter.get("/", async (req: AuthenticatedRequest, res, next) => {
@@ -38,9 +42,20 @@ tasksRouter.get("/", async (req: AuthenticatedRequest, res, next) => {
 tasksRouter.post("/", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
   try {
     const body = taskSchema.parse(req.body);
+    const metadata = taskMetadataSchema.parse({
+      receiptMode:
+        body.type === "receive" ? (body.documentNumber ? "document" : "ad_hoc") : undefined,
+      documentNumber: body.documentNumber ?? undefined,
+      documentDate: body.documentDate ?? undefined,
+      counterparty: body.counterparty ?? undefined,
+      sourceLabel: body.sourceLabel ?? undefined
+    });
 
     const result = await withTransaction(async (client) => {
-      const inserted = await createTask(client, req.user!.warehouseId, req.user!.userId, body);
+      const inserted = await createTask(client, req.user!.warehouseId, req.user!.userId, {
+        ...body,
+        metadata
+      });
 
       await recordAudit(
         client,
@@ -49,7 +64,10 @@ tasksRouter.post("/", requireRole(["owner", "admin"]), async (req: Authenticated
         "task",
         inserted.id,
         "created",
-        body
+        {
+          ...body,
+          metadata
+        }
       );
 
       return inserted;

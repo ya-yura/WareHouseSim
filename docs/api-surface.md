@@ -1,6 +1,6 @@
 # API Surface
 
-Stage 05 расширяет поверхность API до полноценного master-data/imports-контура, сохраняя OpenAPI skeleton как runtime reference.
+Stage 06 расширяет поверхность API до полного inbound-контура с идемпотентными операциями, сохраняя OpenAPI skeleton как runtime reference.
 
 ## OpenAPI skeleton
 
@@ -52,3 +52,30 @@ Stage 05 расширяет поверхность API до полноценно
 - адреса поддерживают `PATCH /api/locations/{id}` и `POST /api/locations/bulk-generate`;
 - пользователи поддерживают `PATCH /api/users/{id}` с role/status/password update flow;
 - integration tests покрывают успешный и ошибочный импорт, а smoke теперь проверяет bulk creation адресов.
+
+## Изменения stage 06
+
+- `POST /api/tasks` теперь принимает receipt metadata для задач приемки:
+  - `documentNumber`;
+  - `documentDate`;
+  - `counterparty`;
+  - `sourceLabel`;
+- `GET /api/tasks` и `GET /api/worker/bootstrap` возвращают `metadata`, чтобы UI мог достраивать inbound-контекст без дополнительных запросов;
+- `POST /api/operations` переведен на единый transaction-safe execution flow:
+  - приемка;
+  - размещение;
+  - перемещение;
+  - сборка;
+  - пересчет;
+- `POST /api/operations` поддерживает `clientOperationId` для идемпотентного повторного запроса;
+- операции теперь согласованно обновляют:
+  - `stock_balances`;
+  - `movements`;
+  - `audit_events`;
+  - прогресс задания, если операция идет по `taskId`;
+- API возвращает понятные ошибки для бизнес-конфликтов:
+  - неизвестный SKU;
+  - недостаточный остаток;
+  - неактивная ячейка;
+  - конфликт статуса задания;
+  - превышение оставшегося объема задания.

@@ -25,6 +25,7 @@ workerRouter.get("/bootstrap", async (req: AuthenticatedRequest, res, next) => {
         source_location_code: string | null;
         target_location_id: string | null;
         target_location_code: string | null;
+        metadata: Record<string, unknown>;
       }>(
         `
           SELECT t.id,
@@ -42,7 +43,8 @@ workerRouter.get("/bootstrap", async (req: AuthenticatedRequest, res, next) => {
                  source.id AS source_location_id,
                  source.code AS source_location_code,
                  target.id AS target_location_id,
-                 target.code AS target_location_code
+                 target.code AS target_location_code,
+                 t.metadata
           FROM tasks t
           LEFT JOIN skus s ON s.id = t.sku_id
           LEFT JOIN locations source ON source.id = t.source_location_id
@@ -59,12 +61,14 @@ workerRouter.get("/bootstrap", async (req: AuthenticatedRequest, res, next) => {
         code: string;
         name: string;
         kind: string;
+        zone: string;
+        active: boolean;
       }>(
         `
-          SELECT id, code, name, kind
+          SELECT id, code, name, kind, zone, active
           FROM locations
           WHERE warehouse_id = $1
-          ORDER BY code ASC
+          ORDER BY active DESC, code ASC
         `,
         [warehouseId]
       ),
@@ -97,24 +101,7 @@ workerRouter.get("/bootstrap", async (req: AuthenticatedRequest, res, next) => {
 
     return res.json({
       generatedAt: new Date().toISOString(),
-      tasks: tasks.rows.map((row: {
-        id: string;
-        type: string;
-        status: string;
-        priority: string;
-        title: string;
-        note: string;
-        planned_quantity: number;
-        completed_quantity: number;
-        sku_id: string | null;
-        sku_code: string | null;
-        barcode: string | null;
-        sku_name: string | null;
-        source_location_id: string | null;
-        source_location_code: string | null;
-        target_location_id: string | null;
-        target_location_code: string | null;
-      }) => ({
+      tasks: tasks.rows.map((row) => ({
         id: row.id,
         type: row.type,
         status: row.status,
@@ -142,27 +129,20 @@ workerRouter.get("/bootstrap", async (req: AuthenticatedRequest, res, next) => {
               id: row.target_location_id,
               code: row.target_location_code
             }
-          : null
+          : null,
+        metadata: row.metadata ?? {}
       })),
-      locations: locations.rows.map((row: {
-        id: string;
-        code: string;
-        name: string;
-        kind: string;
-      }) => ({
+      locations: locations.rows.map((row) => ({
         id: row.id,
         code: row.code,
         name: row.name,
-        kind: row.kind
+        kind: row.kind,
+        zone: row.zone,
+        active: row.active,
+        createdAt: null,
+        updatedAt: null
       })),
-      skus: skus.rows.map((row: {
-        id: string;
-        sku_code: string;
-        barcode: string;
-        name: string;
-        unit: string;
-        total_quantity: string;
-      }) => ({
+      skus: skus.rows.map((row) => ({
         id: row.id,
         skuCode: row.sku_code,
         barcode: row.barcode,

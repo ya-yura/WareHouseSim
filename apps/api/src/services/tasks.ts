@@ -3,6 +3,20 @@ import { query } from "../db";
 import { AuthenticatedRequest } from "../auth";
 import { badRequest, forbidden, notFound } from "../utils";
 import { OperationType } from "../types";
+import { z } from "zod";
+
+export const taskMetadataSchema = z
+  .object({
+    receiptMode: z.enum(["document", "ad_hoc"]).optional(),
+    documentNumber: z.string().min(2).max(80).optional(),
+    documentDate: z.string().min(4).max(32).optional(),
+    counterparty: z.string().min(2).max(120).optional(),
+    sourceLabel: z.string().min(2).max(120).optional()
+  })
+  .passthrough()
+  .default({});
+
+export type TaskMetadata = z.infer<typeof taskMetadataSchema>;
 
 export type TaskInput = {
   type: OperationType;
@@ -14,6 +28,7 @@ export type TaskInput = {
   targetLocationId?: string | null;
   plannedQuantity: number;
   assignedTo?: string | null;
+  metadata?: TaskMetadata;
 };
 
 type TaskRow = {
@@ -37,6 +52,7 @@ type TaskRow = {
   target_location_code: string | null;
   assignee_id: string | null;
   assignee_name: string | null;
+  metadata: Record<string, unknown>;
 };
 
 type TaskTransition = {
@@ -89,7 +105,8 @@ function mapTaskRow(row: TaskRow) {
           id: row.assignee_id,
           fullName: row.assignee_name
         }
-      : null
+      : null,
+    metadata: taskMetadataSchema.parse(row.metadata ?? {})
   };
 }
 
@@ -122,7 +139,8 @@ export async function listTasks(
            target.id AS target_location_id,
            target.code AS target_location_code,
            assignee.id AS assignee_id,
-           assignee.full_name AS assignee_name
+           assignee.full_name AS assignee_name,
+           t.metadata
     FROM tasks t
     LEFT JOIN skus s ON s.id = t.sku_id
     LEFT JOIN locations source ON source.id = t.source_location_id
@@ -161,9 +179,9 @@ export async function createTask(client: PoolClient, warehouseId: string, create
     `
       INSERT INTO tasks (
         warehouse_id, type, title, note, priority, sku_id, source_location_id,
-        target_location_id, planned_quantity, assigned_to, created_by
+        target_location_id, planned_quantity, assigned_to, created_by, metadata
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
       RETURNING id
     `,
     [
@@ -177,7 +195,8 @@ export async function createTask(client: PoolClient, warehouseId: string, create
       payload.targetLocationId ?? null,
       payload.plannedQuantity,
       payload.assignedTo ?? null,
-      createdBy
+      createdBy,
+      JSON.stringify(taskMetadataSchema.parse(payload.metadata ?? {}))
     ]
   );
 

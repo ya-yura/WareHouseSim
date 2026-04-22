@@ -22,7 +22,7 @@ async function waitForApi() {
         `
       );
 
-      if (response.ok && Number(dbReady.rows[0]?.migrations ?? 0) >= 3) {
+      if (response.ok && Number(dbReady.rows[0]?.migrations ?? 0) >= 4) {
         return;
       }
     } catch (error) {

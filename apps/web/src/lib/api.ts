@@ -119,8 +119,8 @@ export interface LocationItem {
   kind: "receiving" | "storage" | "picking" | "staging";
   zone: string;
   active: boolean;
-  createdAt: string;
-  updatedAt: string;
+  createdAt: string | null;
+  updatedAt: string | null;
 }
 
 export interface UserItem {
@@ -224,6 +224,13 @@ export interface TaskItem {
   sourceLocation: Pick<LocationItem, "id" | "code"> | null;
   targetLocation: Pick<LocationItem, "id" | "code"> | null;
   assignee?: Pick<UserItem, "id" | "fullName"> | null;
+  metadata?: {
+    receiptMode?: "document" | "ad_hoc";
+    documentNumber?: string;
+    documentDate?: string;
+    counterparty?: string;
+    sourceLabel?: string;
+  };
 }
 
 export interface AuditItem {
@@ -255,6 +262,29 @@ export interface OperationInput {
   sourceLocationId?: string | null;
   targetLocationId?: string | null;
   note?: string;
+  documentNumber?: string | null;
+  documentDate?: string | null;
+  counterparty?: string | null;
+  sourceLabel?: string | null;
+}
+
+export interface OperationResponse {
+  ok: boolean;
+  movementId: string;
+  createdAt: string;
+  replayed: boolean;
+  taskState: {
+    id: string;
+    status: "open" | "in_progress" | "completed";
+    completedQuantity: number;
+    plannedQuantity: number;
+  } | null;
+  sku?: {
+    id: string;
+    skuCode: string;
+    barcode: string;
+    name: string;
+  };
 }
 
 export interface SetupCompletionPayload {
@@ -531,6 +561,10 @@ export const api = {
     targetLocationId?: string | null;
     plannedQuantity: number;
     assignedTo?: string | null;
+    documentNumber?: string | null;
+    documentDate?: string | null;
+    counterparty?: string | null;
+    sourceLabel?: string | null;
   }) =>
     request<{ id: string }>("/tasks", {
       method: "POST",
@@ -544,7 +578,7 @@ export const api = {
   getAudit: () => request<AuditItem[]>("/audit"),
   getWorkerBootstrap: () => request<WorkerBootstrap>("/worker/bootstrap"),
   postOperation: (payload: OperationInput) =>
-    request<{ ok: boolean; movementId: string }>("/operations", {
+    request<OperationResponse>("/operations", {
       method: "POST",
       body: JSON.stringify(payload)
     })
