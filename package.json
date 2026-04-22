@@ -1,0 +1,26 @@
+{
+  "name": "sklad-start",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm run dev --workspace sklad-start-api",
+    "dev:web": "npm run dev --workspace sklad-start-web",
+    "build": "npm run build --workspace sklad-start-api && npm run build --workspace sklad-start-web",
+    "start": "npm run start --workspace sklad-start-api",
+    "db:migrate": "npm run db:migrate --workspace sklad-start-api",
+    "db:seed": "npm run db:seed --workspace sklad-start-api",
+    "docker:up": "docker compose up --build -d",
+    "docker:down": "docker compose down",
+    "workspace:up": "docker compose --profile workspace up -d workspace",
+    "verify:build": "npm run build",
+    "verify:smoke": "node ./scripts/smoke.mjs",
+    "verify": "npm run verify:build && npm run docker:up && npm run verify:smoke"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
