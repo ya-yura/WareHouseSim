@@ -14,6 +14,7 @@ import { setupRouter } from "./routes/setup";
 import { stockRouter } from "./routes/stock";
 import { tasksRouter } from "./routes/tasks";
 import { usersRouter } from "./routes/users";
+import { warehouseRouter } from "./routes/warehouse";
 import { workerRouter } from "./routes/worker";
 
 const app = express();
@@ -55,6 +56,7 @@ app.use("/api/auth", authRouter);
 app.use("/api", requireAuth);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/setup", setupRouter);
+app.use("/api/warehouse", warehouseRouter);
 app.use("/api/skus", skusRouter);
 app.use("/api/locations", locationsRouter);
 app.use("/api/users", usersRouter);

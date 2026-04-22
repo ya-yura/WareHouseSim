@@ -9,7 +9,7 @@
 - операционный кабинет администратора;
 - mobile-first рабочий режим для кладовщика;
 - PostgreSQL + Express API + React/Vite UI;
-- CSV-импорт, экспорт остатков, задания, движения, аудит;
+- CSV/XLSX-импорт с preview, partial success и reject-отчетом, экспорт остатков, задания, движения, аудит;
 - оффлайн-очередь для рабочих операций в браузере;
 - единая дизайн-система и product-copy внутри `apps/web`.
 
@@ -20,7 +20,8 @@
 - сборка;
 - инвентаризация;
 - перемещение;
-- товары, адреса, пользователи;
+- товары, штрихкоды, адреса, пользователи и параметры склада;
+- пакетная генерация адресной сетки;
 - остатки по ячейкам;
 - журнал аудита;
 - seed-данные для демо-запуска.
@@ -92,7 +93,8 @@ npm run verify
 
 Команда соберет оба приложения, поднимет контейнеры и выполнит smoke-проверку `health`, web-root, логина и dashboard.
 Начиная со stage 03 в `verify` также входят auth/RBAC integration tests, smoke логин владельца и кладовщика,
-refresh/logout-проверка и owner setup wizard flow.
+refresh/logout-проверка и owner setup wizard flow. Начиная со stage 05 туда входят preview/import integration tests
+для master data и smoke-проверка пакетного создания адресов.
 
 ## Продуктовые документы
 
@@ -104,8 +106,10 @@ refresh/logout-проверка и owner setup wizard flow.
 - [docs/api-surface.md](</O:/Dev/sklad-start/products/sklad-start/docs/api-surface.md>) — текущий API surface и ссылка на OpenAPI skeleton
 - [docs/e2e-verification-2026-04-21.md](</O:/Dev/sklad-start/products/sklad-start/docs/e2e-verification-2026-04-21.md>) — отчет по сквозной пользовательской проверке
 - [docs/build-prompts/README.md](</O:/Dev/sklad-start/products/sklad-start/docs/build-prompts/README.md>) — последовательность атомарных промптов для поэтапной сборки и развития продукта
+- [docs/import-templates/README.md](</O:/Dev/sklad-start/products/sklad-start/docs/import-templates/README.md>) — формат файлов импорта и примерные CSV/XLSX-шаблоны
 - [docs/stage-03-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-03-report.md>) — итог stage 03 по auth, RBAC и setup wizard
 - [docs/stage-04-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-04-report.md>) — итог stage 04 по owner-shell и dashboard
+- [docs/stage-05-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-05-report.md>) — итог stage 05 по master data и imports
 
 ## Основные директории
 

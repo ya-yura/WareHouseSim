@@ -1,4 +1,9 @@
-export function parseCsv(text: string) {
+export interface CsvParsedRow {
+  lineNumber: number;
+  values: Record<string, string>;
+}
+
+export function parseCsvWithMeta(text: string): CsvParsedRow[] {
   const rows: string[][] = [];
   let current = "";
   let row: string[] = [];
@@ -53,10 +58,29 @@ export function parseCsv(text: string) {
 
   return valueRows
     .filter((valueRow) => valueRow.some(Boolean))
-    .map((valueRow) =>
-      headerRow.reduce<Record<string, string>>((accumulator, header, index) => {
-        accumulator[header.trim()] = valueRow[index] ?? "";
+    .map((valueRow, index) => ({
+      lineNumber: index + 2,
+      values: headerRow.reduce<Record<string, string>>((accumulator, header, cellIndex) => {
+        accumulator[header.trim()] = valueRow[cellIndex] ?? "";
         return accumulator;
       }, {})
-    );
+    }));
+}
+
+export function parseCsv(text: string) {
+  return parseCsvWithMeta(text).map((row) => row.values);
+}
+
+export function stringifyCsv(rows: Array<Record<string, string | number>>) {
+  if (rows.length === 0) {
+    return "";
+  }
+
+  const headers = Object.keys(rows[0]);
+  const escape = (value: string | number) => `"${String(value).replaceAll("\"", "\"\"")}"`;
+
+  return [
+    headers.join(","),
+    ...rows.map((row) => headers.map((header) => escape(row[header] ?? "")).join(","))
+  ].join("\n");
 }

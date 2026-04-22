@@ -1,4 +1,5 @@
 export type Role = "owner" | "admin" | "worker";
+export const skuUnits = ["шт", "уп", "кор", "пал", "кг", "л", "м"] as const;
 
 export interface SessionUser {
   id: string;
@@ -91,13 +92,24 @@ export interface DashboardData {
   }>;
 }
 
+export interface BarcodeItem {
+  code: string;
+  kind: "ean13" | "ean8" | "code128" | "custom";
+  isPrimary: boolean;
+}
+
 export interface SkuItem {
   id: string;
   skuCode: string;
   barcode: string;
+  barcodes: BarcodeItem[];
   name: string;
   unit: string;
   reorderPoint: number;
+  active: boolean;
+  markable: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface LocationItem {
@@ -105,14 +117,90 @@ export interface LocationItem {
   code: string;
   name: string;
   kind: "receiving" | "storage" | "picking" | "staging";
+  zone: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface UserItem {
   id: string;
   fullName: string;
   email: string;
+  phone: string | null;
   role: Role;
   status: "active" | "inactive";
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WarehouseSettings {
+  id: string;
+  tenantId: string;
+  name: string;
+  code: string;
+  timezone: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BulkLocationResult {
+  summary: {
+    generated: number;
+    created: number;
+    rejected: number;
+  };
+  rows: Array<{
+    id?: string;
+    code: string;
+    name: string;
+    status: "created" | "rejected";
+    reason?: string;
+  }>;
+}
+
+export interface SkuImportDraftRow {
+  lineNumber: number;
+  skuCode: string;
+  barcode: string;
+  barcodes: string[];
+  name: string;
+  unit: string;
+  reorderPoint: number;
+}
+
+export interface ImportIssue {
+  code: string;
+  field: string;
+  message: string;
+}
+
+export interface SkuImportRow {
+  lineNumber: number;
+  status: "ready" | "accepted" | "rejected";
+  mode: "create" | "update";
+  skuId: string | null;
+  skuCode: string;
+  barcode: string;
+  barcodes: string[];
+  name: string;
+  unit: string;
+  reorderPoint: number;
+  errors: ImportIssue[];
+}
+
+export interface SkuImportReport {
+  summary: {
+    total: number;
+    ready: number;
+    accepted: number;
+    rejected: number;
+    create: number;
+    update: number;
+  };
+  rows: SkuImportRow[];
+  errorReportCsv: string;
 }
 
 export interface StockItem {
@@ -302,35 +390,114 @@ export const api = {
       body: JSON.stringify(payload)
     }),
   dashboard: () => request<DashboardData>("/dashboard"),
+  getWarehouse: () => request<WarehouseSettings>("/warehouse"),
+  updateWarehouse: (payload: { name?: string; code?: string; timezone?: string }) =>
+    request<WarehouseSettings>("/warehouse", {
+      method: "PATCH",
+      body: JSON.stringify(payload)
+    }),
   getSkus: (search = "") => request<SkuItem[]>(`/skus${search ? `?search=${encodeURIComponent(search)}` : ""}`),
   createSku: (payload: {
     skuCode: string;
     barcode: string;
+    barcodes?: string[];
     name: string;
     unit: string;
     reorderPoint: number;
+    active?: boolean;
+    markable?: boolean;
   }) =>
-    request<{ id: string }>("/skus", {
+    request<SkuItem>("/skus", {
       method: "POST",
       body: JSON.stringify(payload)
     }),
-  importSkus: (rows: Array<{ skuCode: string; barcode: string; name: string; unit: string; reorderPoint: number }>) =>
-    request<{ imported: number }>("/skus/import", {
+  updateSku: (
+    id: string,
+    payload: {
+      skuCode?: string;
+      barcode?: string;
+      barcodes?: string[];
+      name?: string;
+      unit?: string;
+      reorderPoint?: number;
+      active?: boolean;
+      markable?: boolean;
+    }
+  ) =>
+    request<SkuItem>(`/skus/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload)
+    }),
+  previewSkuImport: (rows: SkuImportDraftRow[]) =>
+    request<SkuImportReport>("/skus/import/preview", {
+      method: "POST",
+      body: JSON.stringify({ rows })
+    }),
+  importSkus: (rows: SkuImportDraftRow[]) =>
+    request<SkuImportReport>("/skus/import", {
       method: "POST",
       body: JSON.stringify({ rows })
     }),
   lookupSku: (barcodeOrCode: string) =>
     request<Pick<SkuItem, "id" | "skuCode" | "barcode" | "name">>(`/skus/lookup/${encodeURIComponent(barcodeOrCode)}`),
   getLocations: () => request<LocationItem[]>("/locations"),
-  createLocation: (payload: { code: string; name: string; kind: LocationItem["kind"] }) =>
-    request<{ id: string }>("/locations", {
+  createLocation: (payload: { code: string; name: string; kind: LocationItem["kind"]; zone?: string; active?: boolean }) =>
+    request<LocationItem>("/locations", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  updateLocation: (
+    id: string,
+    payload: { code?: string; name?: string; kind?: LocationItem["kind"]; zone?: string; active?: boolean }
+  ) =>
+    request<LocationItem>(`/locations/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload)
+    }),
+  bulkGenerateLocations: (payload: {
+    zone: string;
+    kind: LocationItem["kind"];
+    rowFrom: number;
+    rowTo: number;
+    shelfFrom: number;
+    shelfTo: number;
+    binFrom: number;
+    binTo: number;
+    rowPad?: number;
+    shelfPad?: number;
+    binPad?: number;
+    separator?: string;
+    namePrefix?: string;
+  }) =>
+    request<BulkLocationResult>("/locations/bulk-generate", {
       method: "POST",
       body: JSON.stringify(payload)
     }),
   getUsers: () => request<UserItem[]>("/users"),
-  createUser: (payload: { fullName: string; email: string; password: string; role: Exclude<Role, "owner"> }) =>
-    request<{ id: string }>("/users", {
+  createUser: (payload: {
+    fullName: string;
+    email: string;
+    phone?: string;
+    password: string;
+    role: Exclude<Role, "owner">;
+  }) =>
+    request<UserItem>("/users", {
       method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  updateUser: (
+    id: string,
+    payload: {
+      fullName?: string;
+      email?: string;
+      phone?: string | null;
+      password?: string;
+      role?: Role;
+      status?: UserItem["status"];
+    }
+  ) =>
+    request<UserItem>(`/users/${id}`, {
+      method: "PATCH",
       body: JSON.stringify(payload)
     }),
   getStock: (params?: { search?: string; locationId?: string }) => {

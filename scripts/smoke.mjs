@@ -105,6 +105,36 @@ ensure(Array.isArray(ownerApiChecks[1]), "Owner stock payload is not an array");
 ensure(Array.isArray(ownerApiChecks[2]), "Owner catalog payload is not an array");
 ensure(Array.isArray(ownerApiChecks[3]), "Owner audit payload is not an array");
 
+const bulkPrefix = `SMK${Date.now().toString().slice(-5)}`;
+const bulkLocationResponse = await waitForResponse(
+  `${apiBaseUrl}/locations/bulk-generate`,
+  {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${owner.token}`,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({
+      zone: bulkPrefix,
+      kind: "storage",
+      rowFrom: 1,
+      rowTo: 1,
+      shelfFrom: 1,
+      shelfTo: 2,
+      binFrom: 1,
+      binTo: 2,
+      namePrefix: "Smoke cell"
+    })
+  },
+  (response) => response.ok,
+  "Bulk location generation"
+);
+const bulkLocationResult = await bulkLocationResponse.json();
+ensure(
+  typeof bulkLocationResult.summary?.created === "number" && bulkLocationResult.summary.created >= 4,
+  "Bulk location generation did not create the expected addresses"
+);
+
 const ownerRoutes = ["/", "/tasks", "/worker", "/stock", "/catalog", "/import", "/audit"];
 for (const route of ownerRoutes) {
   const routeResponse = await waitForResponse(
@@ -139,6 +169,7 @@ console.log(
       worker: worker.user?.email,
       skuCount: dashboard.stats.skuCount,
       nextActions: dashboard.nextActions.length,
+      bulkLocationsCreated: bulkLocationResult.summary.created,
       ownerRoutesChecked: ownerRoutes.length,
       workerTasks: workerBootstrap.tasks.length
     },

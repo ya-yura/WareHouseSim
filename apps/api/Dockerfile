@@ -1,19 +1,21 @@
 FROM node:22-alpine AS base
 WORKDIR /app
 
-COPY apps/api/package.json ./
-RUN npm install
+COPY package.json package-lock.json ./
+COPY apps/api/package.json ./apps/api/package.json
+RUN npm ci --workspace sklad-start-api --include-workspace-root=false --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
 
-COPY apps/api ./
+COPY apps/api ./apps/api
+WORKDIR /app/apps/api
 RUN npm run build
 
 FROM node:22-alpine
 WORKDIR /app
 
 COPY --from=base /app/node_modules /app/node_modules
-COPY --from=base /app/dist ./dist
-COPY --from=base /app/package.json ./package.json
-COPY --from=base /app/sql ./sql
+COPY --from=base /app/apps/api/dist ./dist
+COPY --from=base /app/apps/api/package.json ./package.json
+COPY --from=base /app/apps/api/sql ./sql
 
 ENV NODE_ENV=production
 EXPOSE 4000

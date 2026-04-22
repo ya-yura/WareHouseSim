@@ -1,0 +1,4 @@
+skuCode,barcode,barcodes,name,unit,reorderPoint
+BOX-010,4607000010103,BOX-010-A|BOX-010-B,Коробка L,шт,10
+TAPE-011,4607000010110,,Скотч армированный,шт,6
+KIT-012,KIT-012-MAIN,KIT-012-ALT1|KIT-012-ALT2,Набор упаковочный,уп,4

@@ -608,6 +608,12 @@ a {
   gap: 14px;
 }
 
+.split-field {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .form-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -730,6 +736,11 @@ a {
   border-color: rgba(242, 111, 50, 0.46);
   background: rgba(242, 111, 50, 0.08);
   box-shadow: 0 14px 32px rgba(242, 111, 50, 0.16);
+}
+
+.task-selector:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
 }
 
 .selected-task-card {
@@ -954,6 +965,10 @@ a {
   }
 
   .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .split-field {
     grid-template-columns: 1fr;
   }
 

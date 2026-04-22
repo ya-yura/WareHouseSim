@@ -2,8 +2,8 @@ export const openApiSpec = {
   openapi: "3.1.0",
   info: {
     title: "Sklad Start API",
-    version: "0.3.0",
-    description: "Contract skeleton for the current MVP backend surface with auth, RBAC and setup flow."
+    version: "0.5.0",
+    description: "Contract skeleton for the current MVP backend surface with auth, RBAC, dashboard, master data and imports."
   },
   servers: [
     {
@@ -55,6 +55,16 @@ export const openApiSpec = {
         security: [{ bearerAuth: [] }]
       }
     },
+    "/api/warehouse": {
+      get: {
+        summary: "Get current warehouse settings",
+        security: [{ bearerAuth: [] }]
+      },
+      patch: {
+        summary: "Update current warehouse settings",
+        security: [{ bearerAuth: [] }]
+      }
+    },
     "/api/dashboard": {
       get: {
         summary: "Owner or admin dashboard aggregates",
@@ -71,9 +81,21 @@ export const openApiSpec = {
         security: [{ bearerAuth: [] }]
       }
     },
+    "/api/skus/{id}": {
+      patch: {
+        summary: "Update SKU card, barcodes and status",
+        security: [{ bearerAuth: [] }]
+      }
+    },
+    "/api/skus/import/preview": {
+      post: {
+        summary: "Preview SKU import with validation report",
+        security: [{ bearerAuth: [] }]
+      }
+    },
     "/api/skus/import": {
       post: {
-        summary: "Bulk import SKU catalog",
+        summary: "Bulk import SKU catalog with partial success and reject report",
         security: [{ bearerAuth: [] }]
       }
     },
@@ -93,6 +115,18 @@ export const openApiSpec = {
         security: [{ bearerAuth: [] }]
       }
     },
+    "/api/locations/{id}": {
+      patch: {
+        summary: "Update location card and active flag",
+        security: [{ bearerAuth: [] }]
+      }
+    },
+    "/api/locations/bulk-generate": {
+      post: {
+        summary: "Generate warehouse locations from zone/row/shelf/bin template",
+        security: [{ bearerAuth: [] }]
+      }
+    },
     "/api/users": {
       get: {
         summary: "List users",
@@ -100,6 +134,12 @@ export const openApiSpec = {
       },
       post: {
         summary: "Create user",
+        security: [{ bearerAuth: [] }]
+      }
+    },
+    "/api/users/{id}": {
+      patch: {
+        summary: "Update user profile, role, status or password",
         security: [{ bearerAuth: [] }]
       }
     },

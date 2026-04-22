@@ -1,6 +1,6 @@
 # API Surface
 
-Stage 03 расширяет поверхность API до auth/RBAC/setup-контура, сохраняя OpenAPI skeleton как runtime reference.
+Stage 05 расширяет поверхность API до полноценного master-data/imports-контура, сохраняя OpenAPI skeleton как runtime reference.
 
 ## OpenAPI skeleton
 
@@ -16,9 +16,10 @@ Stage 03 расширяет поверхность API до auth/RBAC/setup-ко
 | Auth | `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/refresh`, `POST /api/auth/logout` | Вход, профиль, refresh и завершение сессии |
 | Setup | `GET /api/setup/state`, `POST /api/setup/complete` | Tenant state и owner-only wizard первого запуска |
 | Dashboard | `GET /api/dashboard` | Aggregates для владельца и администратора |
-| Catalog | `GET/POST /api/skus`, `POST /api/skus/import`, `GET /api/skus/lookup/{barcodeOrCode}` | Номенклатура и справочник поиска |
-| Locations | `GET/POST /api/locations` | Ячейки и зоны склада |
-| Users | `GET/POST /api/users` | Команда склада и role-aware управление доступом |
+| Warehouse | `GET/PATCH /api/warehouse` | Настройки текущего склада |
+| Catalog | `GET/POST /api/skus`, `PATCH /api/skus/{id}`, `POST /api/skus/import/preview`, `POST /api/skus/import`, `GET /api/skus/lookup/{barcodeOrCode}` | Номенклатура, штрихкоды и импорт с validation report |
+| Locations | `GET/POST /api/locations`, `PATCH /api/locations/{id}`, `POST /api/locations/bulk-generate` | Ячейки, зоны склада и массовая генерация сетки |
+| Users | `GET/POST /api/users`, `PATCH /api/users/{id}` | Команда склада и role-aware управление доступом |
 | Tasks | `GET/POST /api/tasks`, `PATCH /api/tasks/{id}/status` | Постановка и состояние заданий |
 | Stock | `GET /api/stock`, `GET /api/stock/export` | Остатки и CSV-экспорт |
 | Worker | `GET /api/worker/bootstrap` | Bootstrap mobile/PWA-режима кладовщика |
@@ -42,3 +43,12 @@ Stage 03 расширяет поверхность API до auth/RBAC/setup-ко
   `generatedAt`, action-oriented KPI, `nextActions`, `problemSkus`, `discrepancies`, `pendingOperations`;
 - backend dashboard logic вынесена в отдельный service-layer [apps/api/src/services/dashboard.ts](/O:/Dev/sklad-start/products/sklad-start/apps/api/src/services/dashboard.ts);
 - smoke-проверка теперь покрывает owner navigation flow по ключевым разделам.
+
+## Изменения stage 05
+
+- добавлен `GET/PATCH /api/warehouse` для owner-managed параметров склада;
+- каталог расширен до `PATCH /api/skus/{id}` и multi-barcode карточек;
+- импорт теперь состоит из `preview` и `apply`, возвращает validation report, partial success и CSV reject-report;
+- адреса поддерживают `PATCH /api/locations/{id}` и `POST /api/locations/bulk-generate`;
+- пользователи поддерживают `PATCH /api/users/{id}` с role/status/password update flow;
+- integration tests покрывают успешный и ошибочный импорт, а smoke теперь проверяет bulk creation адресов.
