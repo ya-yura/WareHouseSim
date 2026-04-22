@@ -39,7 +39,10 @@ operationsRouter.post("/", async (req: AuthenticatedRequest, res, next) => {
             SELECT id, created_at
             FROM movements
             WHERE warehouse_id = $1
-              AND metadata ->> 'clientOperationId' = $2
+              AND (
+                idempotency_key = $2
+                OR metadata ->> 'clientOperationId' = $2
+              )
             LIMIT 1
           `,
           [warehouseId, body.clientOperationId]
@@ -178,9 +181,9 @@ operationsRouter.post("/", async (req: AuthenticatedRequest, res, next) => {
         `
           INSERT INTO movements (
             warehouse_id, type, sku_id, quantity, source_location_id, target_location_id,
-            performed_by, task_id, note, metadata
+            performed_by, task_id, note, metadata, idempotency_key
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)
           RETURNING id, created_at
         `,
         [
@@ -193,7 +196,8 @@ operationsRouter.post("/", async (req: AuthenticatedRequest, res, next) => {
           req.user!.userId,
           body.taskId ?? null,
           body.note,
-          JSON.stringify(metadata)
+          JSON.stringify(metadata),
+          body.clientOperationId ?? null
         ]
       );
 

@@ -1,66 +1,17 @@
 import { Router } from "express";
 import { z } from "zod";
 import { AuthenticatedRequest, requireRole } from "../auth";
-import { query, withTransaction } from "../db";
-import { recordAudit, resolveSkuId } from "../services/inventory";
+import { withTransaction } from "../db";
+import { createSku, findSkuByIdentifier, importSkus, listSkus, skuInputSchema } from "../services/catalog";
+import { recordAudit } from "../services/inventory";
 
 export const skusRouter = Router();
-
-const skuSchema = z.object({
-  skuCode: z.string().min(2),
-  barcode: z.string().min(6),
-  name: z.string().min(2),
-  unit: z.string().min(1).default("шт"),
-  reorderPoint: z.coerce.number().int().min(0).default(0)
-});
 
 skusRouter.get("/", async (req: AuthenticatedRequest, res, next) => {
   try {
     const search = String(req.query.search ?? "").trim();
-    const warehouseId = req.user!.warehouseId;
-    const params: unknown[] = [warehouseId];
-    let sql = `
-      SELECT id, sku_code, barcode, name, unit, reorder_point, created_at
-      FROM skus
-      WHERE warehouse_id = $1
-    `;
-
-    if (search) {
-      params.push(`%${search}%`);
-      sql += ` AND (name ILIKE $2 OR sku_code ILIKE $2 OR barcode ILIKE $2)`;
-    }
-
-    sql += " ORDER BY created_at DESC";
-
-    const result = await query<{
-      id: string;
-      sku_code: string;
-      barcode: string;
-      name: string;
-      unit: string;
-      reorder_point: number;
-      created_at: string;
-    }>(sql, params);
-
-    return res.json(
-      result.rows.map((row: {
-        id: string;
-        sku_code: string;
-        barcode: string;
-        name: string;
-        unit: string;
-        reorder_point: number;
-        created_at: string;
-      }) => ({
-        id: row.id,
-        skuCode: row.sku_code,
-        barcode: row.barcode,
-        name: row.name,
-        unit: row.unit,
-        reorderPoint: row.reorder_point,
-        createdAt: row.created_at
-      }))
-    );
+    const rows = await listSkus(req.user!.warehouseId, search);
+    return res.json(rows);
   } catch (error) {
     return next(error);
   }
@@ -69,7 +20,7 @@ skusRouter.get("/", async (req: AuthenticatedRequest, res, next) => {
 skusRouter.get("/lookup/:barcodeOrCode", async (req: AuthenticatedRequest, res, next) => {
   try {
     const barcodeOrCode = String(req.params.barcodeOrCode);
-    const sku = await resolveSkuId(req.user!.warehouseId, {
+    const sku = await findSkuByIdentifier(req.user!.warehouseId, {
       barcode: barcodeOrCode,
       skuCode: barcodeOrCode
     });
@@ -87,21 +38,14 @@ skusRouter.get("/lookup/:barcodeOrCode", async (req: AuthenticatedRequest, res, 
 
 skusRouter.post("/", requireRole(["owner"]), async (req: AuthenticatedRequest, res, next) => {
   try {
-    const body = skuSchema.parse(req.body);
+    const body = skuInputSchema.parse(req.body);
     const warehouseId = req.user!.warehouseId;
 
     const result = await withTransaction(async (client) => {
-      const inserted = await client.query<{ id: string }>(
-        `
-          INSERT INTO skus (warehouse_id, sku_code, barcode, name, unit, reorder_point)
-          VALUES ($1, $2, $3, $4, $5, $6)
-          RETURNING id
-        `,
-        [warehouseId, body.skuCode, body.barcode, body.name, body.unit, body.reorderPoint]
-      );
+      const inserted = await createSku(client, warehouseId, body);
 
-      await recordAudit(client, warehouseId, req.user!.userId, "sku", inserted.rows[0].id, "created", body);
-      return inserted.rows[0];
+      await recordAudit(client, warehouseId, req.user!.userId, "sku", inserted.id, "created", body);
+      return inserted;
     });
 
     return res.status(201).json({
@@ -116,34 +60,22 @@ skusRouter.post("/import", requireRole(["owner"]), async (req: AuthenticatedRequ
   try {
     const body = z
       .object({
-        rows: z.array(skuSchema).min(1)
+        rows: z.array(skuInputSchema).min(1)
       })
       .parse(req.body);
 
     await withTransaction(async (client) => {
-      for (const row of body.rows) {
-        const result = await client.query<{ id: string }>(
-          `
-            INSERT INTO skus (warehouse_id, sku_code, barcode, name, unit, reorder_point)
-            VALUES ($1, $2, $3, $4, $5, $6)
-            ON CONFLICT (warehouse_id, sku_code) DO UPDATE
-            SET barcode = EXCLUDED.barcode,
-                name = EXCLUDED.name,
-                unit = EXCLUDED.unit,
-                reorder_point = EXCLUDED.reorder_point
-            RETURNING id
-          `,
-          [req.user!.warehouseId, row.skuCode, row.barcode, row.name, row.unit, row.reorderPoint]
-        );
+      const imported = await importSkus(client, req.user!.warehouseId, body.rows);
 
+      for (const row of imported) {
         await recordAudit(
           client,
           req.user!.warehouseId,
           req.user!.userId,
           "sku",
-          result.rows[0].id,
+          row.id,
           "imported",
-          row
+          row.payload
         );
       }
     });

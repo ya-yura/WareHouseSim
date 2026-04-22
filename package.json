@@ -17,8 +17,9 @@
     "docker:down": "docker compose down",
     "workspace:up": "docker compose --profile workspace up -d workspace",
     "verify:build": "npm run build",
+    "verify:integration": "npm run test:integration --workspace sklad-start-api",
     "verify:smoke": "node ./scripts/smoke.mjs",
-    "verify": "npm run verify:build && npm run docker:up && npm run verify:smoke"
+    "verify": "npm run verify:build && npm run docker:up && npm run verify:integration && npm run verify:smoke"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

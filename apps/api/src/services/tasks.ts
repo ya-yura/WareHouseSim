@@ -1,0 +1,242 @@
+import { PoolClient } from "pg";
+import { query } from "../db";
+import { AuthenticatedRequest } from "../auth";
+import { badRequest, notFound } from "../utils";
+import { OperationType } from "../types";
+
+export type TaskInput = {
+  type: OperationType;
+  title: string;
+  note: string;
+  priority: "low" | "normal" | "high";
+  skuId?: string | null;
+  sourceLocationId?: string | null;
+  targetLocationId?: string | null;
+  plannedQuantity: number;
+  assignedTo?: string | null;
+};
+
+type TaskRow = {
+  id: string;
+  type: string;
+  status: string;
+  priority: string;
+  title: string;
+  note: string;
+  planned_quantity: number;
+  completed_quantity: number;
+  created_at: string;
+  updated_at: string;
+  sku_id: string | null;
+  sku_code: string | null;
+  barcode: string | null;
+  sku_name: string | null;
+  source_location_id: string | null;
+  source_location_code: string | null;
+  target_location_id: string | null;
+  target_location_code: string | null;
+  assignee_id: string | null;
+  assignee_name: string | null;
+};
+
+type TaskTransition = {
+  id: string;
+  status: "open" | "in_progress" | "completed";
+  completedQuantity: number;
+  plannedQuantity: number;
+};
+
+const allowedTransitions: Record<TaskTransition["status"], TaskTransition["status"][]> = {
+  open: ["open", "in_progress", "completed"],
+  in_progress: ["in_progress", "completed"],
+  completed: ["completed"]
+};
+
+function mapTaskRow(row: TaskRow) {
+  return {
+    id: row.id,
+    type: row.type,
+    status: row.status,
+    priority: row.priority,
+    title: row.title,
+    note: row.note,
+    plannedQuantity: row.planned_quantity,
+    completedQuantity: row.completed_quantity,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    sku: row.sku_id
+      ? {
+          id: row.sku_id,
+          skuCode: row.sku_code,
+          barcode: row.barcode,
+          name: row.sku_name
+        }
+      : null,
+    sourceLocation: row.source_location_id
+      ? {
+          id: row.source_location_id,
+          code: row.source_location_code
+        }
+      : null,
+    targetLocation: row.target_location_id
+      ? {
+          id: row.target_location_id,
+          code: row.target_location_code
+        }
+      : null,
+    assignee: row.assignee_id
+      ? {
+          id: row.assignee_id,
+          fullName: row.assignee_name
+        }
+      : null
+  };
+}
+
+export async function listTasks(
+  warehouseId: string,
+  user: AuthenticatedRequest["user"],
+  filters: {
+    status?: string;
+    type?: string;
+  }
+) {
+  const params: unknown[] = [warehouseId];
+  let sql = `
+    SELECT t.id,
+           t.type,
+           t.status,
+           t.priority,
+           t.title,
+           t.note,
+           t.planned_quantity,
+           t.completed_quantity,
+           t.created_at,
+           t.updated_at,
+           s.id AS sku_id,
+           s.sku_code,
+           s.barcode,
+           s.name AS sku_name,
+           source.id AS source_location_id,
+           source.code AS source_location_code,
+           target.id AS target_location_id,
+           target.code AS target_location_code,
+           assignee.id AS assignee_id,
+           assignee.full_name AS assignee_name
+    FROM tasks t
+    LEFT JOIN skus s ON s.id = t.sku_id
+    LEFT JOIN locations source ON source.id = t.source_location_id
+    LEFT JOIN locations target ON target.id = t.target_location_id
+    LEFT JOIN users assignee ON assignee.id = t.assigned_to
+    WHERE t.warehouse_id = $1
+  `;
+
+  if (filters.status) {
+    params.push(filters.status);
+    sql += ` AND t.status = $${params.length}`;
+  }
+
+  if (filters.type) {
+    params.push(filters.type);
+    sql += ` AND t.type = $${params.length}`;
+  }
+
+  if (user?.role === "worker") {
+    params.push(user.userId);
+    sql += ` AND (t.assigned_to = $${params.length} OR t.assigned_to IS NULL)`;
+  }
+
+  sql += " ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, t.created_at ASC";
+
+  const result = await query<TaskRow>(sql, params);
+  return result.rows.map(mapTaskRow);
+}
+
+export async function createTask(client: PoolClient, warehouseId: string, createdBy: string, payload: TaskInput) {
+  if (payload.sourceLocationId && payload.targetLocationId && payload.sourceLocationId === payload.targetLocationId) {
+    throw badRequest("Источник и целевая ячейка не должны совпадать");
+  }
+
+  const inserted = await client.query<{ id: string }>(
+    `
+      INSERT INTO tasks (
+        warehouse_id, type, title, note, priority, sku_id, source_location_id,
+        target_location_id, planned_quantity, assigned_to, created_by
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      RETURNING id
+    `,
+    [
+      warehouseId,
+      payload.type,
+      payload.title,
+      payload.note,
+      payload.priority,
+      payload.skuId ?? null,
+      payload.sourceLocationId ?? null,
+      payload.targetLocationId ?? null,
+      payload.plannedQuantity,
+      payload.assignedTo ?? null,
+      createdBy
+    ]
+  );
+
+  return inserted.rows[0];
+}
+
+export async function transitionTaskStatus(
+  client: PoolClient,
+  warehouseId: string,
+  taskId: string,
+  nextStatus: TaskTransition["status"]
+) {
+  const taskResult = await client.query<{
+    id: string;
+    status: TaskTransition["status"];
+    completed_quantity: number;
+    planned_quantity: number;
+  }>(
+    `
+      SELECT id, status, completed_quantity, planned_quantity
+      FROM tasks
+      WHERE id = $1
+        AND warehouse_id = $2
+      FOR UPDATE
+    `,
+    [taskId, warehouseId]
+  );
+
+  const task = taskResult.rows[0];
+
+  if (!task) {
+    throw notFound("Задание не найдено");
+  }
+
+  if (!allowedTransitions[task.status].includes(nextStatus)) {
+    throw badRequest("Недопустимый переход статуса задания");
+  }
+
+  const completedQuantity =
+    nextStatus === "completed"
+      ? Math.max(task.completed_quantity, task.planned_quantity)
+      : task.completed_quantity;
+
+  await client.query(
+    `
+      UPDATE tasks
+      SET status = $3,
+          completed_quantity = $4,
+          updated_at = NOW()
+      WHERE id = $1
+        AND warehouse_id = $2
+    `,
+    [task.id, warehouseId, nextStatus, completedQuantity]
+  );
+
+  return {
+    id: task.id,
+    status: nextStatus,
+    completedQuantity,
+    plannedQuantity: task.planned_quantity
+  };
+}

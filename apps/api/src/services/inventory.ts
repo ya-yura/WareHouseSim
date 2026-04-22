@@ -1,6 +1,6 @@
 import { PoolClient } from "pg";
-import { query } from "../db";
-import { badRequest, notFound } from "../utils";
+import { badRequest } from "../utils";
+import { findSkuByIdentifier } from "./catalog";
 
 export async function recordAudit(
   client: PoolClient,
@@ -129,41 +129,5 @@ export async function resolveSkuId(
     skuCode?: string;
   }
 ) {
-  if (payload.skuId) {
-    const result = await query<{ id: string; sku_code: string; barcode: string; name: string }>(
-      `
-        SELECT id, sku_code, barcode, name
-        FROM skus
-        WHERE warehouse_id = $1 AND id = $2
-      `,
-      [warehouseId, payload.skuId]
-    );
-
-    if (!result.rowCount) {
-      throw notFound("SKU не найден");
-    }
-
-    return result.rows[0];
-  }
-
-  if (payload.barcode || payload.skuCode) {
-    const result = await query<{ id: string; sku_code: string; barcode: string; name: string }>(
-      `
-        SELECT id, sku_code, barcode, name
-        FROM skus
-        WHERE warehouse_id = $1
-          AND (barcode = $2 OR sku_code = $3)
-        LIMIT 1
-      `,
-      [warehouseId, payload.barcode ?? null, payload.skuCode ?? null]
-    );
-
-    if (!result.rowCount) {
-      throw notFound("SKU по штрихкоду или коду не найден");
-    }
-
-    return result.rows[0];
-  }
-
-  throw badRequest("Нужно передать skuId или barcode/skuCode");
+  return findSkuByIdentifier(warehouseId, payload);
 }

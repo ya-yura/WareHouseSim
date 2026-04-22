@@ -2,21 +2,14 @@ import { Router } from "express";
 import { z } from "zod";
 import { AuthenticatedRequest, requireRole } from "../auth";
 import { query, withTransaction } from "../db";
+import { importSkus, skuInputSchema } from "../services/catalog";
 import { recordAudit, setBalance } from "../services/inventory";
 import { notFound } from "../utils";
 
 export const integrationsRouter = Router();
 
 const catalogSchema = z.object({
-  items: z.array(
-    z.object({
-      skuCode: z.string().min(2),
-      barcode: z.string().min(6),
-      name: z.string().min(2),
-      unit: z.string().default("шт"),
-      reorderPoint: z.coerce.number().int().min(0).default(0)
-    })
-  )
+  items: z.array(skuInputSchema)
 });
 
 const stockSchema = z.object({
@@ -34,29 +27,17 @@ integrationsRouter.post("/onec/catalog", requireRole(["owner"]), async (req: Aut
     const body = catalogSchema.parse(req.body);
 
     await withTransaction(async (client) => {
-      for (const item of body.items) {
-        const result = await client.query<{ id: string }>(
-          `
-            INSERT INTO skus (warehouse_id, sku_code, barcode, name, unit, reorder_point)
-            VALUES ($1, $2, $3, $4, $5, $6)
-            ON CONFLICT (warehouse_id, sku_code) DO UPDATE
-            SET barcode = EXCLUDED.barcode,
-                name = EXCLUDED.name,
-                unit = EXCLUDED.unit,
-                reorder_point = EXCLUDED.reorder_point
-            RETURNING id
-          `,
-          [req.user!.warehouseId, item.skuCode, item.barcode, item.name, item.unit, item.reorderPoint]
-        );
+      const imported = await importSkus(client, req.user!.warehouseId, body.items);
 
+      for (const item of imported) {
         await recordAudit(
           client,
           req.user!.warehouseId,
           req.user!.userId,
           "integration",
-          result.rows[0].id,
+          item.id,
           "onec_catalog_sync",
-          item
+          item.payload
         );
       }
     });

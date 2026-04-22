@@ -2,6 +2,7 @@ import cors from "cors";
 import express, { NextFunction, Request, Response } from "express";
 import { requireAuth } from "./auth";
 import { config } from "./config";
+import { openApiSpec } from "./openapi";
 import { auditRouter } from "./routes/audit";
 import { authRouter } from "./routes/auth";
 import { dashboardRouter } from "./routes/dashboard";
@@ -43,6 +44,10 @@ app.get("/api/health", (_req, res) => {
     service: "sklad-start-api",
     now: new Date().toISOString()
   });
+});
+
+app.get("/api/openapi.json", (_req, res) => {
+  res.json(openApiSpec);
 });
 
 app.use("/api/auth", authRouter);
