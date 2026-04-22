@@ -25,7 +25,12 @@ function ProtectedRoute({
   const { user, setup, isBootstrapping } = useSession();
 
   if (isBootstrapping) {
-    return <div className="surface-card empty-state">Поднимаем безопасную сессию...</div>;
+    return (
+      <div className="state-card loading">
+        <strong>Поднимаем безопасную сессию...</strong>
+        <p>Проверяем refresh-контур и восстанавливаем доступ к рабочим разделам.</p>
+      </div>
+    );
   }
 
   if (!user) {
@@ -47,7 +52,12 @@ function HomeRedirect() {
   const { user, setup, isBootstrapping } = useSession();
 
   if (isBootstrapping) {
-    return <div className="surface-card empty-state">Восстанавливаем доступ к складу...</div>;
+    return (
+      <div className="state-card loading">
+        <strong>Восстанавливаем доступ к складу...</strong>
+        <p>Как только сессия поднимется, продукт сам откроет нужный раздел.</p>
+      </div>
+    );
   }
 
   if (!user) {
@@ -61,7 +71,12 @@ export function App() {
   const { user, isBootstrapping } = useSession();
 
   if (isBootstrapping) {
-    return <div className="surface-card empty-state">Восстанавливаем рабочий контур...</div>;
+    return (
+      <div className="state-card loading">
+        <strong>Восстанавливаем рабочий контур...</strong>
+        <p>Подтягиваем безопасную сессию и готовим навигацию без лишних скачков.</p>
+      </div>
+    );
   }
 
   return (

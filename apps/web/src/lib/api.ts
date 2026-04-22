@@ -33,20 +33,53 @@ export interface ProfileResponse {
 }
 
 export interface DashboardData {
+  generatedAt: string;
   stats: {
     openTasks: number;
+    unassignedOpenTasks: number;
+    highPriorityOpenTasks: number;
     inProgressTasks: number;
     completedTasks: number;
+    stalledOperations: number;
     skuCount: number;
     locationCount: number;
     totalUnits: number;
+    discrepancyLines: number;
+    negativeBalances: number;
+    problemSkuCount: number;
   };
-  lowStock: Array<{
+  nextActions: Array<{
+    id: string;
+    title: string;
+    description: string;
+    href: string;
+    label: string;
+    tone: "neutral" | "warning" | "danger" | "success";
+  }>;
+  problemSkus: Array<{
     id: string;
     skuCode: string;
     name: string;
     totalQuantity: number;
     reorderPoint: number;
+  }>;
+  discrepancies: Array<{
+    id: string;
+    skuCode: string;
+    skuName: string;
+    locationCode: string;
+    deltaQuantity: number;
+    countedAt: string;
+  }>;
+  pendingOperations: Array<{
+    id: string;
+    type: string;
+    status: string;
+    priority: string;
+    title: string;
+    updatedAt: string;
+    assigneeName: string | null;
+    ageHours: number;
   }>;
   recentMovements: Array<{
     id: string;
@@ -174,6 +207,24 @@ export class ApiError extends Error {
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000/api";
 let authToken: string | null = null;
 
+function emitApiEvent(
+  type: "success" | "error",
+  detail: { path: string; message?: string; status?: number; at: string }
+) {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  window.dispatchEvent(
+    new CustomEvent("sklad:api", {
+      detail: {
+        type,
+        ...detail
+      }
+    })
+  );
+}
+
 export function setApiToken(token: string | null) {
   authToken = token;
 }
@@ -211,8 +262,20 @@ async function request<T>(path: string, init: RequestInit = {}) {
           ? payload.error
           : "Ошибка запроса";
     const details = payload instanceof Blob ? null : payload?.details ?? null;
+    emitApiEvent("error", {
+      path,
+      message,
+      status: response.status,
+      at: new Date().toISOString()
+    });
     throw new ApiError(message, response.status, details);
   }
+
+  emitApiEvent("success", {
+    path,
+    status: response.status,
+    at: new Date().toISOString()
+  });
 
   return payload as T;
 }

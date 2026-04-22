@@ -35,3 +35,10 @@ Stage 03 расширяет поверхность API до auth/RBAC/setup-ко
 - refresh-сессии вынесены в отдельную таблицу `auth_sessions`;
 - worker получил явный запрет на изменение чужих заданий;
 - runtime OpenAPI обновлен под новые auth/setup endpoint'ы.
+
+## Изменения stage 04
+
+- `GET /api/dashboard` теперь отдает не только базовые счетчики, но и owner-oriented payload:
+  `generatedAt`, action-oriented KPI, `nextActions`, `problemSkus`, `discrepancies`, `pendingOperations`;
+- backend dashboard logic вынесена в отдельный service-layer [apps/api/src/services/dashboard.ts](/O:/Dev/sklad-start/products/sklad-start/apps/api/src/services/dashboard.ts);
+- smoke-проверка теперь покрывает owner navigation flow по ключевым разделам.

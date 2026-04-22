@@ -93,12 +93,16 @@ a {
 .surface-card,
 .surface-hero,
 .metric-card,
+.utility-card,
+.action-card,
+.state-card,
 .task-surface,
 .timeline-card,
 .inventory-card,
 .task-selector,
 .promise-card,
-.credential-card {
+.credential-card,
+.notification-card {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
@@ -271,6 +275,8 @@ a {
 .page-stack,
 .promise-grid,
 .metric-grid,
+.shell-utility-grid,
+.action-grid,
 .content-grid,
 .editor-grid,
 .task-feed,
@@ -287,6 +293,9 @@ a {
 
 .surface-card,
 .metric-card,
+.utility-card,
+.action-card,
+.state-card,
 .task-surface,
 .timeline-card {
   padding: 20px;
@@ -320,7 +329,8 @@ a {
 }
 
 .signal-card,
-.mini-metric-stack {
+.mini-metric-stack,
+.utility-stack {
   display: grid;
   gap: 12px;
 }
@@ -370,8 +380,103 @@ a {
   font-size: 0.9rem;
 }
 
+.utility-inline {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.utility-inline strong {
+  font-size: 0.96rem;
+}
+
+.notification-card {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.notification-card strong,
+.state-card strong {
+  font-size: 1rem;
+}
+
+.notification-card p,
+.state-card p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.notification-card.success {
+  background: var(--success-soft);
+  border-color: rgba(13, 123, 83, 0.18);
+}
+
+.notification-card.warning {
+  background: var(--warning-soft);
+  border-color: rgba(182, 118, 16, 0.18);
+}
+
+.notification-card.danger {
+  background: var(--danger-soft);
+  border-color: rgba(164, 58, 50, 0.18);
+}
+
+.action-card,
+.state-card {
+  display: grid;
+  gap: 14px;
+}
+
+.action-card.warning {
+  background: linear-gradient(180deg, rgba(255, 247, 233, 0.98), rgba(255, 251, 244, 0.94));
+}
+
+.action-card.danger {
+  background: linear-gradient(180deg, rgba(255, 240, 238, 0.98), rgba(255, 251, 248, 0.94));
+}
+
+.action-card.success {
+  background: linear-gradient(180deg, rgba(239, 251, 245, 0.98), rgba(255, 251, 248, 0.94));
+}
+
+.action-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.state-card.loading {
+  background: linear-gradient(180deg, rgba(255, 252, 246, 0.98), rgba(255, 248, 240, 0.94));
+}
+
+.state-card.error {
+  background: linear-gradient(180deg, rgba(255, 240, 238, 0.98), rgba(255, 248, 246, 0.94));
+}
+
+.dashboard-detail-grid {
+  align-items: stretch;
+}
+
 .metric-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.metric-grid.metric-grid-wide {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.shell-utility-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 6px;
+}
+
+.action-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .content-grid {
@@ -590,6 +695,11 @@ a {
   color: var(--warning);
 }
 
+.badge.danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
 .empty-state {
   padding: 12px 0;
 }
@@ -795,6 +905,8 @@ a {
 
 @media (max-width: 1100px) {
   .metric-grid,
+  .shell-utility-grid,
+  .action-grid,
   .editor-grid,
   .content-grid,
   .worker-stage,
@@ -830,6 +942,10 @@ a {
   }
 
   .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .metric-grid.metric-grid-wide {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 

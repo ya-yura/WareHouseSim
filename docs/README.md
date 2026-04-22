@@ -15,6 +15,7 @@
 - [stage-01-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-01-report.md>) — итог stage 01
 - [stage-02-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-02-report.md>) — итог stage 02
 - [stage-03-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-03-report.md>) — итог stage 03
+- [stage-04-report.md](</O:/Dev/sklad-start/products/sklad-start/docs/stage-04-report.md>) — итог stage 04
 
 ## Где находится общий контур по линейке продуктов
 

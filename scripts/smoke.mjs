@@ -48,6 +48,21 @@ async function login(email, password, label) {
   return payload;
 }
 
+async function fetchJson(url, token, label) {
+  const response = await waitForResponse(
+    url,
+    {
+      headers: {
+        authorization: `Bearer ${token}`
+      }
+    },
+    (current) => current.ok,
+    label
+  );
+
+  return response.json();
+}
+
 const healthResponse = await waitForResponse(
   `${apiBaseUrl}/health`,
   {},
@@ -76,6 +91,31 @@ const dashboardResponse = await waitForResponse(
 );
 const dashboard = await dashboardResponse.json();
 ensure(typeof dashboard.stats?.skuCount === "number", "Dashboard payload does not contain numeric stats");
+ensure(Array.isArray(dashboard.nextActions), "Dashboard payload does not contain next actions");
+
+const ownerApiChecks = await Promise.all([
+  fetchJson(`${apiBaseUrl}/tasks`, owner.token, "Owner tasks"),
+  fetchJson(`${apiBaseUrl}/stock`, owner.token, "Owner stock"),
+  fetchJson(`${apiBaseUrl}/skus`, owner.token, "Owner catalog"),
+  fetchJson(`${apiBaseUrl}/audit`, owner.token, "Owner audit")
+]);
+
+ensure(Array.isArray(ownerApiChecks[0]), "Owner tasks payload is not an array");
+ensure(Array.isArray(ownerApiChecks[1]), "Owner stock payload is not an array");
+ensure(Array.isArray(ownerApiChecks[2]), "Owner catalog payload is not an array");
+ensure(Array.isArray(ownerApiChecks[3]), "Owner audit payload is not an array");
+
+const ownerRoutes = ["/", "/tasks", "/worker", "/stock", "/catalog", "/import", "/audit"];
+for (const route of ownerRoutes) {
+  const routeResponse = await waitForResponse(
+    `${webBaseUrl}${route}`,
+    {},
+    (response) => response.ok,
+    `Owner route ${route}`
+  );
+  const routeHtml = await routeResponse.text();
+  ensure(routeHtml.includes("<title>Склад Старт</title>"), `Owner route ${route} did not return the app shell`);
+}
 
 const workerBootstrapResponse = await waitForResponse(
   `${apiBaseUrl}/worker/bootstrap`,
@@ -98,6 +138,8 @@ console.log(
       owner: owner.user?.email,
       worker: worker.user?.email,
       skuCount: dashboard.stats.skuCount,
+      nextActions: dashboard.nextActions.length,
+      ownerRoutesChecked: ownerRoutes.length,
       workerTasks: workerBootstrap.tasks.length
     },
     null,
