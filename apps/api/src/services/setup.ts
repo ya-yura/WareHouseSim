@@ -1,7 +1,9 @@
 import bcrypt from "bcryptjs";
 import { PoolClient } from "pg";
 import { z } from "zod";
+import { config } from "../config";
 import { pool } from "../db";
+import { passwordPolicySchema } from "../security";
 import { badRequest, notFound } from "../utils";
 import { importSkus, skuInputSchema } from "./catalog";
 import { recordAudit } from "./inventory";
@@ -19,8 +21,8 @@ export const setupCompletionSchema = z.object({
   locations: z.array(setupLocationSchema).min(2).max(8),
   firstUser: z.object({
     fullName: z.string().min(2),
-    email: z.string().email(),
-    password: z.string().min(6),
+    email: z.string().trim().email().transform((value) => value.toLowerCase()),
+    password: passwordPolicySchema,
     role: nonOwnerRoleSchema
   }),
   sku: skuInputSchema
@@ -237,7 +239,7 @@ export async function completeTenantSetup(
     throw badRequest("Пользователь с таким email уже существует.");
   }
 
-  const passwordHash = await bcrypt.hash(payload.data.firstUser.password, 10);
+  const passwordHash = await bcrypt.hash(payload.data.firstUser.password, config.bcryptRounds);
   const userResult = await client.query<{ id: string }>(
     `
       INSERT INTO users (warehouse_id, full_name, email, password_hash, role, status)

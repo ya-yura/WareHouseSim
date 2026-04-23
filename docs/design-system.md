@@ -38,26 +38,52 @@
 - `В системе отсутствует запись`
 - `Некорректная обработка запроса`
 
+## Token Layer
+
+Дизайн-система теперь опирается на единый token-layer в [tokens.css](/O:/Dev/sklad-start/products/sklad-start/apps/web/src/tokens.css), а прикладные паттерны и экраны используют эти токены через [styles.css](/O:/Dev/sklad-start/products/sklad-start/apps/web/src/styles.css).
+
+Токены разделены на уровни:
+
+- primitive colors: `--color-*`
+- alpha and overlay values: `--alpha-*`
+- gradients: `--gradient-*`
+- typography: `--font-*`
+- spacing: `--space-*`
+- radii: `--radius-*`
+- shadows: `--shadow-*`
+- motion: `--duration-*`, `--ease-*`
+- semantic surfaces, text, borders and statuses: `--surface-*`, `--text-*`, `--border-*`, `--status-*`
+
 ## Основные токены
 
 ### Цвета
 
-- `--page` — теплый фоновый тон всей системы
-- `--surface` / `--surface-strong` — карточки и формы
-- `--text` / `--muted` — основной и вторичный текст
-- `--accent` — ключевое действие
-- `--success`, `--warning`, `--danger` — статусы
+- `--surface-page` — теплый фон всей системы
+- `--surface-base` / `--surface-strong` — карточки и поля
+- `--text-primary` / `--text-secondary` / `--text-tertiary` — иерархия текста
+- `--color-accent-500` / `--color-accent-600` — основное действие
+- `--status-success-*`, `--status-warning-*`, `--status-danger-*` — фоны, текст и бордеры статусов
 
 ### Типографика
 
-- Основной шрифт: `Manrope`
-- Моноширинный слой для данных и CSV: `IBM Plex Mono`
+- Основной шрифт: `--font-family-base`
+- Моноширинный слой для данных и CSV: `--font-family-mono`
+- Kicker/overline: `--font-size-kicker`
+- Основной текст: `--font-size-body`, `--font-size-body-lg`
+- Заголовки карточек: `--font-size-title-sm`, `--font-size-title-md`
 
 ### Радиусы и тени
 
-- Большие поверхности: `--radius-lg`
+- Большие поверхности: `--radius-lg`, `--radius-xl`
 - Поля и маленькие контейнеры: `--radius-md`, `--radius-sm`
-- Все карточки работают через мягкую глубину, без резких “админских” границ
+- Основные elevation presets: `--shadow-card`, `--shadow-pop`, `--shadow-selected`
+
+### Пространство и размеры
+
+- Вертикальный и горизонтальный rhythm собран через `--space-*`
+- Базовая высота контролов: `--size-control-md`
+- Нижняя мобильная навигация: `--size-control-dock`
+- Верхняя ширина приложения: `--layout-max-width`
 
 ## Базовые паттерны интерфейса
 

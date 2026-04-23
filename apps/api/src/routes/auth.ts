@@ -3,6 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { AuthenticatedRequest, requireAuth } from "../auth";
 import { withTransaction } from "../db";
+import { authBurstGuard } from "../security";
 import { notFound, unauthorized } from "../utils";
 import {
   assertLoginAllowed,
@@ -20,11 +21,16 @@ import {
 export const authRouter = Router();
 
 const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6)
+  email: z.string().trim().email().transform((value) => value.toLowerCase()),
+  password: z.string().min(1)
 });
 
-authRouter.post("/login", async (req, res, next) => {
+authRouter.use((_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
+authRouter.post("/login", authBurstGuard, async (req, res, next) => {
   try {
     const body = loginSchema.parse(req.body);
     const user = await getAuthProfileByEmail(body.email);
@@ -81,7 +87,7 @@ authRouter.get("/me", requireAuth, async (req: AuthenticatedRequest, res, next) 
   }
 });
 
-authRouter.post("/refresh", async (req, res, next) => {
+authRouter.post("/refresh", authBurstGuard, async (req, res, next) => {
   try {
     const refreshToken = readRefreshToken(req);
 
@@ -95,6 +101,10 @@ authRouter.post("/refresh", async (req, res, next) => {
         ipAddress: req.ip
       })
     );
+
+    if (refreshResult.invalidated) {
+      throw unauthorized(refreshResult.message);
+    }
 
     const user = await getAuthProfileById(refreshResult.userId);
 

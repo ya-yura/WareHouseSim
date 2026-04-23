@@ -215,7 +215,8 @@ export async function getDashboardData(warehouseId: string) {
               FROM inventory_count_lines icl
               INNER JOIN inventory_sessions sessions ON sessions.id = icl.session_id
               WHERE icl.warehouse_id = $1
-                AND sessions.status <> 'cancelled'
+                AND sessions.status = 'completed'
+                AND icl.is_counted = TRUE
                 AND icl.delta_quantity <> 0
             ) AS discrepancy_lines,
             (
@@ -274,7 +275,8 @@ export async function getDashboardData(warehouseId: string) {
           INNER JOIN skus s ON s.id = icl.sku_id
           INNER JOIN locations l ON l.id = icl.location_id
           WHERE icl.warehouse_id = $1
-            AND sessions.status <> 'cancelled'
+            AND sessions.status = 'completed'
+            AND icl.is_counted = TRUE
             AND icl.delta_quantity <> 0
           ORDER BY ABS(icl.delta_quantity) DESC, icl.created_at DESC
           LIMIT 5

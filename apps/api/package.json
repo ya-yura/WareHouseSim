@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
-    "test:integration": "node --import tsx --test src/tests/domain-foundation.integration.test.ts src/tests/auth-rbac.integration.test.ts src/tests/master-data-imports.integration.test.ts src/tests/operations-receipt-putaway-moves.integration.test.ts src/tests/worker-picking-flow.integration.test.ts",
+    "test:integration": "node --import tsx --test --test-concurrency=1 src/tests/onec-mapping.contract.test.ts src/tests/domain-foundation.integration.test.ts src/tests/auth-rbac.integration.test.ts src/tests/security-observability.integration.test.ts src/tests/analytics-dashboard.integration.test.ts src/tests/master-data-imports.integration.test.ts src/tests/operations-receipt-putaway-moves.integration.test.ts src/tests/worker-picking-flow.integration.test.ts src/tests/inventory-reconciliation.integration.test.ts src/tests/labels-audit-reporting.integration.test.ts src/tests/offline-sync-resilience.integration.test.ts src/tests/onec-jobs.integration.test.ts",
     "start": "node dist/index.js",
     "db:migrate": "tsx src/seed.ts migrate",
     "db:seed": "tsx src/seed.ts seed"

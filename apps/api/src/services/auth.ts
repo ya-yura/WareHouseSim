@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { Request, Response } from "express";
 import { PoolClient } from "pg";
 import { AuthUser, Role, signToken } from "../auth";
+import { config } from "../config";
 import { query } from "../db";
 import { unauthorized } from "../utils";
 import { getSetupState, SetupState } from "./setup";
@@ -25,6 +26,8 @@ type RefreshSessionRow = {
   id: string;
   tenant_id: string;
   user_id: string;
+  expires_at: string;
+  revoked_at: string | null;
 };
 
 export type SessionUser = {
@@ -58,7 +61,7 @@ function getCookieOptions() {
   return {
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: false,
+    secure: config.cookieSecure,
     path: REFRESH_COOKIE_PATH,
     expires: getRefreshExpiryDate()
   };
@@ -105,7 +108,7 @@ export async function getAuthProfileByEmail(email: string) {
   const result = await query<AuthProfileRow>(
     `
       ${authProjection()}
-        AND u.email = $1
+        AND LOWER(u.email) = LOWER($1)
       LIMIT 1
     `,
     [email]
@@ -167,7 +170,7 @@ export function clearRefreshCookie(res: Response) {
   res.clearCookie(REFRESH_COOKIE_NAME, {
     httpOnly: true,
     sameSite: "lax",
-    secure: false,
+    secure: config.cookieSecure,
     path: REFRESH_COOKIE_PATH
   });
 }
@@ -201,6 +204,20 @@ export async function createRefreshSession(
   return token;
 }
 
+export async function revokeUserSessions(client: PoolClient, userId: string, exceptSessionId?: string) {
+  await client.query(
+    `
+      UPDATE auth_sessions
+      SET revoked_at = COALESCE(revoked_at, NOW()),
+          last_used_at = NOW()
+      WHERE user_id = $1
+        AND revoked_at IS NULL
+        AND ($2::uuid IS NULL OR id <> $2::uuid)
+    `,
+    [userId, exceptSessionId ?? null]
+  );
+}
+
 export async function rotateRefreshSession(
   client: PoolClient,
   refreshToken: string,
@@ -211,11 +228,9 @@ export async function rotateRefreshSession(
 ) {
   const sessionResult = await client.query<RefreshSessionRow>(
     `
-      SELECT id, tenant_id, user_id
+      SELECT id, tenant_id, user_id, expires_at, revoked_at
       FROM auth_sessions
       WHERE refresh_token_hash = $1
-        AND revoked_at IS NULL
-        AND expires_at > NOW()
       FOR UPDATE
     `,
     [hashToken(refreshToken)]
@@ -224,31 +239,55 @@ export async function rotateRefreshSession(
   const session = sessionResult.rows[0];
 
   if (!session) {
-    throw unauthorized("Сессия обновления истекла. Войдите снова.");
+    return {
+      invalidated: true as const,
+      message: "Сессия обновления истекла. Войдите снова."
+    };
   }
 
-  const nextToken = createRefreshToken();
+  if (session.revoked_at) {
+    await revokeUserSessions(client, session.user_id);
+    return {
+      invalidated: true as const,
+      message: "Сессия обновления уже использована. Войдите снова."
+    };
+  }
+
+  if (new Date(session.expires_at).getTime() <= Date.now()) {
+    await client.query(
+      `
+        UPDATE auth_sessions
+        SET revoked_at = COALESCE(revoked_at, NOW()),
+            last_used_at = NOW()
+        WHERE id = $1
+      `,
+      [session.id]
+    );
+    return {
+      invalidated: true as const,
+      message: "Сессия обновления истекла. Войдите снова."
+    };
+  }
 
   await client.query(
     `
       UPDATE auth_sessions
-      SET refresh_token_hash = $2,
-          user_agent = $3,
-          ip_address = $4,
-          expires_at = $5,
+      SET revoked_at = NOW(),
           last_used_at = NOW()
       WHERE id = $1
     `,
-    [
-      session.id,
-      hashToken(nextToken),
-      payload.userAgent ?? null,
-      payload.ipAddress ?? null,
-      getRefreshExpiryDate()
-    ]
+    [session.id]
   );
 
+  const nextToken = await createRefreshSession(client, {
+    tenantId: session.tenant_id,
+    userId: session.user_id,
+    userAgent: payload.userAgent,
+    ipAddress: payload.ipAddress
+  });
+
   return {
+    invalidated: false as const,
     tenantId: session.tenant_id,
     userId: session.user_id,
     refreshToken: nextToken

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { api, LocationItem, Role, skuUnits, SkuItem, UserItem, WarehouseSettings } from "../lib/api";
+import { api, ArtifactItem, LocationItem, Role, skuUnits, SkuItem, UserItem, WarehouseSettings } from "../lib/api";
 import { useSession } from "../lib/session";
 
 const locationKindLabel: Record<LocationItem["kind"], string> = {
@@ -59,6 +59,13 @@ const emptyBulkLocationForm = {
   namePrefix: "Ячейка"
 };
 
+const emptyLabelForm = {
+  title: "",
+  format: "A4" as "A4" | "A6",
+  copies: 1,
+  skuIds: [] as string[]
+};
+
 function parseBarcodes(text: string) {
   return text
     .split(/[\n\r|;,]+/)
@@ -96,8 +103,10 @@ export function CatalogPage() {
   const [skus, setSkus] = useState<SkuItem[]>([]);
   const [locations, setLocations] = useState<LocationItem[]>([]);
   const [users, setUsers] = useState<UserItem[]>([]);
+  const [labelArtifacts, setLabelArtifacts] = useState<ArtifactItem[]>([]);
   const [skuEditorId, setSkuEditorId] = useState<string | null>(null);
   const [skuForm, setSkuForm] = useState(emptySkuForm);
+  const [labelForm, setLabelForm] = useState(emptyLabelForm);
   const [locationEditorId, setLocationEditorId] = useState<string | null>(null);
   const [locationForm, setLocationForm] = useState(emptyLocationForm);
   const [userEditorId, setUserEditorId] = useState<string | null>(null);
@@ -120,6 +129,7 @@ export function CatalogPage() {
         api.getLocations(),
         api.getUsers()
       ]);
+      const artifactRows = await api.getArtifacts({ kind: "label_pdf", limit: 12 });
       setWarehouse(warehouseRow);
       setWarehouseForm({
         name: warehouseRow.name,
@@ -129,6 +139,7 @@ export function CatalogPage() {
       setSkus(skuRows);
       setLocations(locationRows);
       setUsers(userRows);
+      setLabelArtifacts(artifactRows);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Не удалось загрузить основу склада");
     }
@@ -140,6 +151,12 @@ export function CatalogPage() {
 
   const openSkuEditor = (item?: SkuItem) => {
     setSkuEditorId(item?.id ?? null);
+    if (item) {
+      setLabelForm((previous) => ({
+        ...previous,
+        skuIds: previous.skuIds.includes(item.id) ? previous.skuIds : [item.id]
+      }));
+    }
     setSkuForm(
       item
         ? {
@@ -297,6 +314,41 @@ export function CatalogPage() {
     }
   };
 
+  const generateLabels = async (event: FormEvent) => {
+    event.preventDefault();
+
+    try {
+      setError("");
+      const artifact = await api.generateLabels({
+        title: labelForm.title || undefined,
+        format: labelForm.format,
+        copies: labelForm.copies,
+        skuIds: labelForm.skuIds
+      });
+      setNotice("PDF-этикетки готовы к скачиванию");
+      setLabelArtifacts((previous) => [artifact, ...previous.filter((item) => item.id !== artifact.id)].slice(0, 12));
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Не удалось сформировать PDF-этикетки");
+    }
+  };
+
+  const downloadArtifact = async (artifact: ArtifactItem) => {
+    try {
+      setError("");
+      const blob = await api.downloadArtifact(artifact.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = artifact.filename;
+      link.click();
+      URL.revokeObjectURL(url);
+      setNotice(`Файл «${artifact.title}» скачан`);
+      await load();
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Не удалось скачать артефакт");
+    }
+  };
+
   return (
     <div className="page-stack">
       <section className="page-hero surface-hero">
@@ -361,6 +413,108 @@ export function CatalogPage() {
             <label className="field"><span>Префикс названия</span><input className="input" value={bulkLocationForm.namePrefix} onChange={(event) => setBulkLocationForm({ ...bulkLocationForm, namePrefix: event.target.value })} /></label>
             <button className="primary-button field-wide" type="submit" disabled={!canManageMasterData}>Построить сетку</button>
           </form>
+        </article>
+      </section>
+
+      <section className="content-grid">
+        <article className="surface-card">
+          <div className="section-heading">
+            <div>
+              <div className="panel-kicker">Печать</div>
+              <h3>Сгенерировать PDF-этикетки A4 или A6</h3>
+            </div>
+            <span className="badge neutral">PDF</span>
+          </div>
+          <form className="form-grid" onSubmit={(event) => void generateLabels(event)}>
+            <label className="field field-wide">
+              <span>Какие SKU печатать</span>
+              <select
+                className="input select-multi"
+                multiple
+                size={Math.min(Math.max(skus.length, 3), 8)}
+                value={labelForm.skuIds}
+                onChange={(event) =>
+                  setLabelForm({
+                    ...labelForm,
+                    skuIds: Array.from(event.currentTarget.selectedOptions, (option) => option.value)
+                  })
+                }
+              >
+                {skus.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.skuCode} · {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Формат</span>
+              <select
+                className="input"
+                value={labelForm.format}
+                onChange={(event) => setLabelForm({ ...labelForm, format: event.target.value as "A4" | "A6" })}
+              >
+                <option value="A4">A4</option>
+                <option value="A6">A6</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Копий на SKU</span>
+              <input
+                className="input"
+                type="number"
+                min={1}
+                max={10}
+                value={labelForm.copies}
+                onChange={(event) => setLabelForm({ ...labelForm, copies: Number(event.target.value) })}
+              />
+            </label>
+            <label className="field field-wide">
+              <span>Заголовок файла</span>
+              <input
+                className="input"
+                value={labelForm.title}
+                onChange={(event) => setLabelForm({ ...labelForm, title: event.target.value })}
+                placeholder="Например, Этикетки для зоны приемки"
+              />
+            </label>
+            <button className="primary-button field-wide" type="submit" disabled={!canManageMasterData}>
+              Сформировать PDF
+            </button>
+          </form>
+        </article>
+
+        <article className="surface-card">
+          <div className="section-heading">
+            <div>
+              <div className="panel-kicker">Артефакты печати</div>
+              <h3>Ранее сгенерированные PDF</h3>
+            </div>
+            <span className="badge neutral">{labelArtifacts.length}</span>
+          </div>
+          {labelArtifacts.length === 0 ? (
+            <div className="empty-state">Пока нет ни одного PDF-артефакта. Первый файл появится здесь сразу после генерации.</div>
+          ) : (
+            <div className="stack-list">
+              {labelArtifacts.map((artifact) => (
+                <div key={artifact.id} className="data-row">
+                  <div>
+                    <strong>{artifact.title}</strong>
+                    <div className="muted">{artifact.filename}</div>
+                    <small className="field-hint">
+                      {new Date(artifact.createdAt).toLocaleString("ru-RU")} · {Math.round(artifact.byteSize / 1024)} КБ
+                    </small>
+                  </div>
+                  <div className="action-row">
+                    <span className="badge success">{artifact.status === "ready" ? "Готов" : artifact.status}</span>
+                    <button className="ghost-button" type="button" onClick={() => void downloadArtifact(artifact)}>
+                      Скачать снова
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </article>
       </section>
 

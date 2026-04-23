@@ -1,57 +1,37 @@
 import { Router } from "express";
+import { z } from "zod";
 import { AuthenticatedRequest, requireRole } from "../auth";
-import { query } from "../db";
+import { exportAuditEventsCsv, listAuditEvents } from "../services/audit";
 
 export const auditRouter = Router();
 
+const auditQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+  dateFrom: z.string().trim().min(4).optional(),
+  dateTo: z.string().trim().min(4).optional(),
+  actorUserId: z.string().uuid().optional(),
+  action: z.string().trim().min(2).max(120).optional(),
+  skuQuery: z.string().trim().min(2).max(120).optional(),
+  documentNumber: z.string().trim().min(2).max(120).optional()
+});
+
+auditRouter.get("/export", requireRole(["owner"]), async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const filters = auditQuerySchema.parse(req.query);
+    const csv = await exportAuditEventsCsv(req.user!.warehouseId, filters);
+
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="audit-events.csv"`);
+    return res.send(csv);
+  } catch (error) {
+    return next(error);
+  }
+});
+
 auditRouter.get("/", requireRole(["owner"]), async (req: AuthenticatedRequest, res, next) => {
   try {
-    const limit = Number(req.query.limit ?? 50);
-    const result = await query<{
-      id: string;
-      entity_type: string;
-      entity_id: string;
-      action: string;
-      details: Record<string, unknown>;
-      created_at: string;
-      actor_name: string | null;
-    }>(
-      `
-        SELECT a.id,
-               a.entity_type,
-               a.entity_id,
-               a.action,
-               a.details,
-               a.created_at,
-               u.full_name AS actor_name
-        FROM audit_events a
-        LEFT JOIN users u ON u.id = a.actor_user_id
-        WHERE a.warehouse_id = $1
-        ORDER BY a.created_at DESC
-        LIMIT $2
-      `,
-      [req.user!.warehouseId, limit]
-    );
-
-    return res.json(
-      result.rows.map((row: {
-        id: string;
-        entity_type: string;
-        entity_id: string;
-        action: string;
-        details: Record<string, unknown>;
-        created_at: string;
-        actor_name: string | null;
-      }) => ({
-        id: row.id,
-        entityType: row.entity_type,
-        entityId: row.entity_id,
-        action: row.action,
-        details: row.details,
-        createdAt: row.created_at,
-        actorName: row.actor_name
-      }))
-    );
+    const filters = auditQuerySchema.parse(req.query);
+    return res.json(await listAuditEvents(req.user!.warehouseId, filters));
   } catch (error) {
     return next(error);
   }

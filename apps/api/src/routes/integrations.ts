@@ -1,111 +1,217 @@
 import { Router } from "express";
 import { z } from "zod";
 import { AuthenticatedRequest, requireRole } from "../auth";
-import { query, withTransaction } from "../db";
-import { importSkus, skuInputSchema } from "../services/catalog";
-import { recordAudit, setBalance } from "../services/inventory";
-import { notFound } from "../utils";
+import { query } from "../db";
+import { recordAnalyticsEvent } from "../services/analytics";
+import {
+  exportOnecFacts,
+  getOnecEndpoint,
+  importOnecCatalog,
+  importOnecDocuments,
+  listIntegrationJobs,
+  onecCatalogImportSchema,
+  onecDocumentsImportSchema,
+  onecEndpointUpdateSchema,
+  onecFactsExportSchema,
+  retryIntegrationJob,
+  updateOnecEndpoint
+} from "../services/onec";
 
 export const integrationsRouter = Router();
 
-const catalogSchema = z.object({
-  items: z.array(skuInputSchema)
-});
-
-const stockSchema = z.object({
-  items: z.array(
-    z.object({
-      skuCode: z.string().min(2),
-      locationCode: z.string().min(2),
-      quantity: z.coerce.number().int().min(0)
-    })
-  )
-});
-
-integrationsRouter.post("/onec/catalog", requireRole(["owner"]), async (req: AuthenticatedRequest, res, next) => {
+integrationsRouter.get("/onec/endpoint", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
   try {
-    const body = catalogSchema.parse(req.body);
-
-    await withTransaction(async (client) => {
-      const imported = await importSkus(client, req.user!.warehouseId, body.items);
-
-      for (const item of imported) {
-        await recordAudit(
-          client,
-          req.user!.warehouseId,
-          req.user!.userId,
-          "integration",
-          item.id,
-          "onec_catalog_sync",
-          item.payload
-        );
-      }
-    });
-
-    return res.json({
-      synced: body.items.length
-    });
+    return res.json(await getOnecEndpoint(req.user!));
   } catch (error) {
     return next(error);
   }
 });
 
-integrationsRouter.post("/onec/stock", requireRole(["owner"]), async (req: AuthenticatedRequest, res, next) => {
+integrationsRouter.patch("/onec/endpoint", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
   try {
-    const body = stockSchema.parse(req.body);
+    const body = onecEndpointUpdateSchema.parse(req.body);
+    const endpoint = await updateOnecEndpoint(req.user!, body);
 
-    await withTransaction(async (client) => {
-      for (const item of body.items) {
-        const skuResult = await client.query<{ id: string }>(
-          `
-            SELECT id
-            FROM skus
-            WHERE warehouse_id = $1 AND sku_code = $2
-          `,
-          [req.user!.warehouseId, item.skuCode]
-        );
-        const locationResult = await client.query<{ id: string }>(
-          `
-            SELECT id
-            FROM locations
-            WHERE warehouse_id = $1 AND code = $2
-          `,
-          [req.user!.warehouseId, item.locationCode]
-        );
-
-        if (!skuResult.rowCount || !locationResult.rowCount) {
-          throw notFound(`Не найдено соответствие для ${item.skuCode} / ${item.locationCode}`);
-        }
-
-        await setBalance(
-          client,
-          req.user!.warehouseId,
-          skuResult.rows[0].id,
-          locationResult.rows[0].id,
-          item.quantity
-        );
-
-        await recordAudit(
-          client,
-          req.user!.warehouseId,
-          req.user!.userId,
-          "integration",
-          skuResult.rows[0].id,
-          "onec_stock_sync",
-          item
-        );
+    await recordAnalyticsEvent({
+      tenantId: req.user!.tenantId,
+      warehouseId: req.user!.warehouseId,
+      actorUserId: req.user!.userId,
+      actorRole: req.user!.role,
+      category: "integration",
+      eventName: "integration.endpoint_updated",
+      source: "api",
+      status: endpoint.status,
+      route: "/api/integrations/onec/endpoint",
+      httpMethod: "PATCH",
+      integrationStatus: endpoint.status,
+      entityType: "integration_endpoint",
+      entityId: endpoint.id,
+      requestId: req.requestId ?? null,
+      traceId: req.traceId ?? null,
+      metadata: {
+        transport: endpoint.settings.transport
       }
     });
 
-    return res.json({
-      synced: body.items.length
-    });
+    return res.json(endpoint);
   } catch (error) {
     return next(error);
   }
 });
 
-integrationsRouter.get("/onec/stock", requireRole(["owner"]), async (req: AuthenticatedRequest, res, next) => {
+integrationsRouter.post("/onec/catalog", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const body = onecCatalogImportSchema.parse(req.body);
+    const job = await importOnecCatalog(req.user!, body);
+
+    await recordAnalyticsEvent({
+      tenantId: req.user!.tenantId,
+      warehouseId: req.user!.warehouseId,
+      actorUserId: req.user!.userId,
+      actorRole: req.user!.role,
+      category: "integration",
+      eventName: "integration.job_catalog_import",
+      source: "api",
+      status: job.deadLetter ? "dead_letter" : job.status,
+      route: "/api/integrations/onec/catalog",
+      httpMethod: "POST",
+      integrationStatus: job.deadLetter ? "dead_letter" : job.status,
+      entityType: "integration_job",
+      entityId: job.id,
+      value: body.items.length,
+      requestId: req.requestId ?? null,
+      traceId: req.traceId ?? null,
+      metadata: {
+        direction: job.direction,
+        entityType: job.entityType,
+        itemsCount: body.items.length
+      }
+    });
+
+    return res.status(201).json(job);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+integrationsRouter.post("/onec/documents", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const body = onecDocumentsImportSchema.parse(req.body);
+    const job = await importOnecDocuments(req.user!, body);
+
+    await recordAnalyticsEvent({
+      tenantId: req.user!.tenantId,
+      warehouseId: req.user!.warehouseId,
+      actorUserId: req.user!.userId,
+      actorRole: req.user!.role,
+      category: "integration",
+      eventName: "integration.job_documents_import",
+      source: "api",
+      status: job.deadLetter ? "dead_letter" : job.status,
+      route: "/api/integrations/onec/documents",
+      httpMethod: "POST",
+      integrationStatus: job.deadLetter ? "dead_letter" : job.status,
+      entityType: "integration_job",
+      entityId: job.id,
+      value: body.items.length,
+      requestId: req.requestId ?? null,
+      traceId: req.traceId ?? null,
+      metadata: {
+        direction: job.direction,
+        entityType: job.entityType,
+        itemsCount: body.items.length
+      }
+    });
+
+    return res.status(201).json(job);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+integrationsRouter.post("/onec/facts/export", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const body = onecFactsExportSchema.parse(req.body);
+    const job = await exportOnecFacts(req.user!, body);
+
+    await recordAnalyticsEvent({
+      tenantId: req.user!.tenantId,
+      warehouseId: req.user!.warehouseId,
+      actorUserId: req.user!.userId,
+      actorRole: req.user!.role,
+      category: "integration",
+      eventName: "integration.job_facts_export",
+      source: "api",
+      status: job.deadLetter ? "dead_letter" : job.status,
+      route: "/api/integrations/onec/facts/export",
+      httpMethod: "POST",
+      integrationStatus: job.deadLetter ? "dead_letter" : job.status,
+      entityType: "integration_job",
+      entityId: job.id,
+      value: body.limit ?? 0,
+      requestId: req.requestId ?? null,
+      traceId: req.traceId ?? null,
+      metadata: {
+        direction: job.direction,
+        entityType: job.entityType,
+        includeInventoryAdjustments: body.includeInventoryAdjustments ?? true
+      }
+    });
+
+    return res.status(201).json(job);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+integrationsRouter.get("/jobs", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const limit = z.coerce.number().int().min(1).max(100).optional().parse(req.query.limit);
+    const status = z
+      .enum(["pending", "processing", "completed", "failed", "manual_retry"])
+      .optional()
+      .parse(req.query.status);
+
+    return res.json(await listIntegrationJobs(req.user!, { limit, status }));
+  } catch (error) {
+    return next(error);
+  }
+});
+
+integrationsRouter.post("/jobs/:id/retry", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const job = await retryIntegrationJob(req.user!, String(req.params.id));
+
+    await recordAnalyticsEvent({
+      tenantId: req.user!.tenantId,
+      warehouseId: req.user!.warehouseId,
+      actorUserId: req.user!.userId,
+      actorRole: req.user!.role,
+      category: "integration",
+      eventName: "integration.job_retried",
+      source: "api",
+      status: job.deadLetter ? "dead_letter" : job.status,
+      route: `/api/integrations/jobs/${String(req.params.id)}/retry`,
+      httpMethod: "POST",
+      integrationStatus: job.deadLetter ? "dead_letter" : job.status,
+      entityType: "integration_job",
+      entityId: job.id,
+      requestId: req.requestId ?? null,
+      traceId: req.traceId ?? null,
+      metadata: {
+        direction: job.direction,
+        entityType: job.entityType,
+        attempts: job.attempts
+      }
+    });
+
+    return res.json(job);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+integrationsRouter.get("/onec/stock", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
   try {
     const result = await query<{
       sku_code: string;
@@ -146,7 +252,7 @@ integrationsRouter.get("/onec/stock", requireRole(["owner"]), async (req: Authen
   }
 });
 
-integrationsRouter.get("/onec/movements", requireRole(["owner"]), async (req: AuthenticatedRequest, res, next) => {
+integrationsRouter.get("/onec/movements", requireRole(["owner", "admin"]), async (req: AuthenticatedRequest, res, next) => {
   try {
     const result = await query<{
       id: string;

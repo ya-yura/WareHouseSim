@@ -1,0 +1,198 @@
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap");
+
+:root {
+  color-scheme: light;
+
+  --color-ivory-50: #fffdf8;
+  --color-ivory-100: #fffbf4;
+  --color-ivory-200: #faf6f0;
+  --color-sand-300: #f6f0e6;
+  --color-sand-400: #f3eadf;
+  --color-ink-700: #4d5a61;
+  --color-ink-800: #1e2a2f;
+  --color-ink-900: #172026;
+  --color-slate-500: #6c777f;
+  --color-accent-500: #f26f32;
+  --color-accent-600: #ca521d;
+  --color-accent-300: #f8b25e;
+  --color-success-600: #0d7b53;
+  --color-warning-600: #b67610;
+  --color-danger-600: #a43a32;
+  --color-white: #ffffff;
+
+  --alpha-ink-04: rgba(31, 41, 51, 0.04);
+  --alpha-ink-06: rgba(31, 41, 51, 0.06);
+  --alpha-ink-07: rgba(31, 41, 51, 0.07);
+  --alpha-ink-08: rgba(31, 41, 51, 0.08);
+  --alpha-ink-12: rgba(31, 41, 51, 0.12);
+  --alpha-border-soft: rgba(30, 42, 47, 0.07);
+  --alpha-border: rgba(30, 42, 47, 0.08);
+  --alpha-border-strong: rgba(30, 42, 47, 0.12);
+  --alpha-border-heavy: rgba(30, 42, 47, 0.18);
+  --alpha-hero-text: rgba(255, 248, 238, 0.82);
+  --alpha-hero-text-strong: rgba(255, 248, 238, 0.96);
+  --alpha-hero-surface: rgba(255, 255, 255, 0.08);
+  --alpha-hero-surface-strong: rgba(255, 255, 255, 0.7);
+  --alpha-hero-border: rgba(255, 255, 255, 0.12);
+  --alpha-hero-border-strong: rgba(255, 255, 255, 0.84);
+  --alpha-surface-glass: rgba(255, 252, 247, 0.72);
+  --alpha-surface-elevated: rgba(255, 251, 244, 0.9);
+  --alpha-surface-dock: rgba(255, 251, 244, 0.88);
+  --alpha-surface-row: rgba(255, 255, 255, 0.72);
+  --alpha-surface-card: rgba(255, 255, 255, 0.78);
+  --alpha-overlay-dark: rgba(0, 0, 0, 0.16);
+  --alpha-success-soft: rgba(13, 123, 83, 0.12);
+  --alpha-success-border: rgba(13, 123, 83, 0.18);
+  --alpha-warning-soft: rgba(182, 118, 16, 0.14);
+  --alpha-warning-border: rgba(182, 118, 16, 0.18);
+  --alpha-danger-soft: rgba(164, 58, 50, 0.13);
+  --alpha-danger-border: rgba(164, 58, 50, 0.18);
+  --alpha-accent-soft: rgba(242, 111, 50, 0.12);
+  --alpha-accent-focus: rgba(242, 111, 50, 0.16);
+  --alpha-accent-focus-strong: rgba(242, 111, 50, 0.4);
+  --alpha-accent-selected: rgba(242, 111, 50, 0.08);
+  --alpha-accent-selected-strong: rgba(242, 111, 50, 0.46);
+  --alpha-accent-shadow: rgba(242, 111, 50, 0.16);
+  --alpha-accent-shadow-strong: rgba(242, 111, 50, 0.26);
+  --alpha-glow-accent: rgba(242, 111, 50, 0.22);
+  --alpha-glow-accent-soft: rgba(242, 111, 50, 0.12);
+  --alpha-glow-success: rgba(13, 123, 83, 0.14);
+  --alpha-glow-success-soft: rgba(13, 123, 83, 0.09);
+  --alpha-shadow-card: rgba(34, 48, 56, 0.1);
+  --alpha-shadow-pop: rgba(26, 36, 42, 0.12);
+
+  --gradient-page:
+    radial-gradient(circle at top left, var(--alpha-glow-accent), transparent 28%),
+    radial-gradient(circle at bottom right, var(--alpha-glow-success), transparent 26%),
+    linear-gradient(180deg, var(--color-ivory-200) 0%, var(--color-sand-300) 100%);
+  --gradient-hero: linear-gradient(135deg, rgba(28, 44, 53, 0.97), rgba(54, 70, 66, 0.94));
+  --gradient-brand: linear-gradient(160deg, var(--color-accent-500) 0%, var(--color-accent-300) 100%);
+  --gradient-primary: linear-gradient(180deg, var(--color-accent-500) 0%, var(--color-accent-600) 100%);
+  --gradient-progress: linear-gradient(90deg, var(--color-accent-500) 0%, var(--color-accent-300) 100%);
+  --gradient-warning-surface: linear-gradient(180deg, rgba(255, 247, 233, 0.98), rgba(255, 251, 244, 0.94));
+  --gradient-danger-surface: linear-gradient(180deg, rgba(255, 240, 238, 0.98), rgba(255, 251, 248, 0.94));
+  --gradient-success-surface: linear-gradient(180deg, rgba(239, 251, 245, 0.98), rgba(255, 251, 248, 0.94));
+  --gradient-loading-surface: linear-gradient(180deg, rgba(255, 252, 246, 0.98), rgba(255, 248, 240, 0.94));
+  --gradient-error-surface: linear-gradient(180deg, rgba(255, 240, 238, 0.98), rgba(255, 248, 246, 0.94));
+
+  --font-family-base: "Manrope", "Segoe UI", sans-serif;
+  --font-family-mono: "IBM Plex Mono", Consolas, monospace;
+  --font-size-kicker: 0.76rem;
+  --font-size-caption: 0.83rem;
+  --font-size-sm: 0.86rem;
+  --font-size-md: 0.92rem;
+  --font-size-body: 1rem;
+  --font-size-body-lg: 1.02rem;
+  --font-size-title-sm: 1.04rem;
+  --font-size-title-md: 1.18rem;
+  --font-size-metric: 1.9rem;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-heavy: 800;
+  --line-height-body: 1.55;
+  --line-height-tight: 1.45;
+  --letter-spacing-kicker: 0.16em;
+  --letter-spacing-brand: 0.08em;
+
+  --space-0: 0;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-18: 18px;
+  --space-20: 20px;
+  --space-22: 22px;
+  --space-24: 24px;
+  --space-28: 28px;
+  --space-32: 32px;
+  --space-48: 48px;
+  --space-54: 54px;
+  --space-74: 74px;
+  --space-88: 88px;
+  --space-96: 96px;
+  --space-108: 108px;
+
+  --radius-pill: 999px;
+  --radius-sm: 14px;
+  --radius-md: 18px;
+  --radius-lg: 24px;
+  --radius-xl: 32px;
+
+  --shadow-card: 0 18px 48px var(--alpha-shadow-card);
+  --shadow-pop: 0 22px 54px var(--alpha-shadow-pop);
+  --shadow-button-primary: 0 10px 24px var(--alpha-accent-shadow-strong);
+  --shadow-selected: 0 14px 32px var(--alpha-accent-shadow);
+
+  --duration-fast: 180ms;
+  --ease-standard: ease;
+
+  --size-control-md: 48px;
+  --size-control-badge: 32px;
+  --size-control-dock: 50px;
+  --size-logo: 52px;
+  --size-glow: 320px;
+  --size-scanner-height: 220px;
+
+  --layout-max-width: 1220px;
+  --layout-login-max-width: 1180px;
+
+  --surface-page: var(--color-sand-300);
+  --surface-base: var(--alpha-surface-elevated);
+  --surface-strong: var(--color-ivory-50);
+  --surface-glass: var(--alpha-surface-glass);
+  --surface-row: var(--alpha-surface-row);
+  --surface-card: var(--alpha-surface-card);
+  --surface-dock: var(--alpha-surface-dock);
+  --surface-hero: var(--gradient-hero);
+  --surface-hero-inverse: var(--color-white);
+  --surface-hero-muted: var(--alpha-hero-text);
+
+  --text-primary: var(--color-ink-800);
+  --text-secondary: var(--color-slate-500);
+  --text-tertiary: var(--color-ink-700);
+  --text-inverse: var(--color-white);
+  --text-accent: var(--color-accent-500);
+
+  --border-subtle: var(--alpha-border);
+  --border-default: var(--alpha-border-strong);
+  --border-strong: var(--alpha-border-heavy);
+
+  --status-neutral-bg: var(--alpha-ink-08);
+  --status-neutral-text: var(--color-ink-700);
+  --status-success-bg: var(--alpha-success-soft);
+  --status-success-text: var(--color-success-600);
+  --status-success-border: var(--alpha-success-border);
+  --status-success-surface-strong: rgba(13, 123, 83, 0.09);
+  --status-success-border-soft: rgba(13, 123, 83, 0.16);
+  --status-warning-bg: var(--alpha-warning-soft);
+  --status-warning-text: var(--color-warning-600);
+  --status-warning-border: var(--alpha-warning-border);
+  --status-warning-surface-strong: rgba(182, 118, 16, 0.1);
+  --status-warning-border-soft: rgba(182, 118, 16, 0.16);
+  --status-danger-bg: var(--alpha-danger-soft);
+  --status-danger-text: var(--color-danger-600);
+  --status-danger-border: var(--alpha-danger-border);
+
+  --page: var(--surface-page);
+  --surface: var(--surface-base);
+  --line: var(--border-default);
+  --line-strong: var(--border-strong);
+  --text: var(--text-primary);
+  --muted: var(--text-secondary);
+  --muted-strong: var(--text-tertiary);
+  --accent: var(--color-accent-500);
+  --accent-strong: var(--color-accent-600);
+  --accent-soft: var(--alpha-accent-soft);
+  --success: var(--color-success-600);
+  --success-soft: var(--alpha-success-soft);
+  --warning: var(--color-warning-600);
+  --warning-soft: var(--alpha-warning-soft);
+  --danger: var(--color-danger-600);
+  --danger-soft: var(--alpha-danger-soft);
+  --max-width: var(--layout-max-width);
+}

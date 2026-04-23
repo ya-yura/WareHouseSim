@@ -2,9 +2,12 @@ import bcrypt from "bcryptjs";
 import { PoolClient } from "pg";
 import { z } from "zod";
 import { AuthUser, managerRoles, roleSchema } from "../auth";
+import { config } from "../config";
 import { query } from "../db";
+import { passwordPolicySchema } from "../security";
 import { locationKindSchema } from "../types";
 import { badRequest, forbidden, notFound } from "../utils";
+import { revokeUserSessions } from "./auth";
 
 const userStatusSchema = z.enum(["active", "inactive"]);
 
@@ -457,7 +460,7 @@ export const userCreateSchema = z.object({
   fullName: z.string().trim().min(2),
   email: z.string().email().transform(normalizeEmail),
   phone: z.string().trim().min(5).optional(),
-  password: z.string().min(6),
+  password: passwordPolicySchema,
   role: roleSchema
 });
 
@@ -466,7 +469,7 @@ export const userUpdateSchema = z
     fullName: z.string().trim().min(2).optional(),
     email: z.string().email().transform(normalizeEmail).optional(),
     phone: z.string().trim().min(5).optional().nullable(),
-    password: z.string().min(6).optional(),
+    password: passwordPolicySchema.optional(),
     role: roleSchema.optional(),
     status: userStatusSchema.optional()
   })
@@ -540,7 +543,7 @@ export async function createUser(
   }
 
   await ensureEmailAvailable(client, payload.email);
-  const passwordHash = await bcrypt.hash(payload.password, 10);
+  const passwordHash = await bcrypt.hash(payload.password, config.bcryptRounds);
 
   const inserted = await client.query<UserRow>(
     `
@@ -625,6 +628,11 @@ export async function updateUser(
   const nextStatus = payload.status ?? current.status;
   const nextFullName = payload.fullName?.trim() ?? current.full_name;
   const nextPhone = payload.phone !== undefined ? normalizePhone(payload.phone) : current.phone;
+  const shouldRevokeSessions =
+    Boolean(payload.password) ||
+    nextEmail !== current.email ||
+    nextRole !== current.role ||
+    nextStatus !== current.status;
 
   let passwordHashFragment = "";
   const params: unknown[] = [
@@ -639,7 +647,7 @@ export async function updateUser(
 
   if (payload.password) {
     passwordHashFragment = ", password_hash = $8";
-    params.push(await bcrypt.hash(payload.password, 10));
+    params.push(await bcrypt.hash(payload.password, config.bcryptRounds));
   }
 
   const updated = await client.query<UserRow>(
@@ -658,6 +666,10 @@ export async function updateUser(
     `,
     params
   );
+
+  if (shouldRevokeSessions) {
+    await revokeUserSessions(client, current.id);
+  }
 
   return mapUserRow(updated.rows[0]);
 }

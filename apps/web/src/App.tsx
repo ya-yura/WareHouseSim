@@ -8,6 +8,7 @@ import { StockPage } from "./pages/StockPage";
 import { TasksPage } from "./pages/TasksPage";
 import { ImportPage } from "./pages/ImportPage";
 import { AuditPage } from "./pages/AuditPage";
+import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { WorkerPage } from "./pages/WorkerPage";
 import { SetupPage } from "./pages/SetupPage";
 import { useSession, getDefaultRoute } from "./lib/session";
@@ -127,6 +128,14 @@ export function App() {
         element={
           <ProtectedRoute roles={["owner", "admin"]}>
             <ImportPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/analytics"
+        element={
+          <ProtectedRoute roles={["owner", "admin"]}>
+            <AnalyticsPage />
           </ProtectedRoute>
         }
       />

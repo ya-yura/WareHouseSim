@@ -19,7 +19,10 @@
     "verify:build": "npm run build",
     "verify:integration": "npm run test:integration --workspace sklad-start-api",
     "verify:smoke": "node ./scripts/smoke.mjs",
-    "verify": "npm run verify:build && npm run docker:up && npm run verify:integration && npm run verify:smoke"
+    "verify:acceptance": "node ./scripts/acceptance.mjs",
+    "dr:rehearsal": "node ./scripts/dr-rehearsal.mjs",
+    "ci:local": "npm run verify && npm run dr:rehearsal",
+    "verify": "npm run verify:build && npm run docker:up && npm run verify:integration && npm run verify:smoke && npm run verify:acceptance"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

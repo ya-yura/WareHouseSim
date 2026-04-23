@@ -1,0 +1,10 @@
+{
+  "date": "2026-04-23T21:23:47.382Z",
+  "status": "PASS",
+  "restoreDatabase": "sklad_start_restore_check",
+  "backupBytes": 2188532,
+  "elapsedSeconds": 4.9,
+  "migrationsApplied": 10,
+  "activeUsers": 81,
+  "error": null
+}

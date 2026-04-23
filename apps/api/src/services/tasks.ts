@@ -29,6 +29,7 @@ export type TaskInput = {
   plannedQuantity: number;
   assignedTo?: string | null;
   metadata?: TaskMetadata;
+  idempotencyKey?: string | null;
 };
 
 type TaskRow = {
@@ -201,13 +202,33 @@ export async function createTask(client: PoolClient, warehouseId: string, create
     throw badRequest("Источник и целевая ячейка не должны совпадать");
   }
 
+  if (payload.idempotencyKey) {
+    const existing = await client.query<{ id: string }>(
+      `
+        SELECT id
+        FROM tasks
+        WHERE warehouse_id = $1
+          AND idempotency_key = $2
+        LIMIT 1
+      `,
+      [warehouseId, payload.idempotencyKey]
+    );
+
+    if (existing.rowCount) {
+      return {
+        id: existing.rows[0].id,
+        replayed: true
+      };
+    }
+  }
+
   const inserted = await client.query<{ id: string }>(
     `
       INSERT INTO tasks (
         warehouse_id, type, title, note, priority, sku_id, source_location_id,
-        target_location_id, planned_quantity, assigned_to, created_by, metadata
+        target_location_id, planned_quantity, assigned_to, created_by, metadata, idempotency_key
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13)
       RETURNING id
     `,
     [
@@ -222,11 +243,15 @@ export async function createTask(client: PoolClient, warehouseId: string, create
       payload.plannedQuantity,
       payload.assignedTo ?? null,
       createdBy,
-      JSON.stringify(taskMetadataSchema.parse(payload.metadata ?? {}))
+      JSON.stringify(taskMetadataSchema.parse(payload.metadata ?? {})),
+      payload.idempotencyKey ?? null
     ]
   );
 
-  return inserted.rows[0];
+  return {
+    id: inserted.rows[0].id,
+    replayed: false
+  };
 }
 
 export async function transitionTaskStatus(

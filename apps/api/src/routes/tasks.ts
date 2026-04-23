@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { AuthenticatedRequest, requireRole } from "../auth";
 import { withTransaction } from "../db";
+import { recordAnalyticsEventTx } from "../services/analytics";
 import { recordAudit } from "../services/inventory";
 import { createTask, listTasks, taskMetadataSchema, transitionTaskStatus } from "../services/tasks";
 import { prioritySchema, taskStatusSchema, taskTypeSchema } from "../types";
@@ -70,6 +71,31 @@ tasksRouter.post("/", requireRole(["owner", "admin"]), async (req: Authenticated
         }
       );
 
+      await recordAnalyticsEventTx(client, {
+        tenantId: req.user!.tenantId,
+        warehouseId: req.user!.warehouseId,
+        actorUserId: req.user!.userId,
+        actorRole: req.user!.role,
+        category: "task",
+        eventName: "task.created",
+        source: "api",
+        status: "open",
+        route: "/api/tasks",
+        httpMethod: "POST",
+        taskType: body.type,
+        entityType: "task",
+        entityId: inserted.id,
+        skuId: body.skuId ?? null,
+        locationId: body.targetLocationId ?? body.sourceLocationId ?? null,
+        value: body.plannedQuantity,
+        requestId: req.requestId ?? null,
+        traceId: req.traceId ?? null,
+        metadata: {
+          priority: body.priority,
+          assignedTo: body.assignedTo ?? null
+        }
+      });
+
       return inserted;
     });
 
@@ -106,6 +132,28 @@ tasksRouter.patch("/:id/status", async (req: AuthenticatedRequest, res, next) =>
           plannedQuantity: task.plannedQuantity
         }
       );
+
+      await recordAnalyticsEventTx(client, {
+        tenantId: req.user!.tenantId,
+        warehouseId: req.user!.warehouseId,
+        actorUserId: req.user!.userId,
+        actorRole: req.user!.role,
+        category: "task",
+        eventName: "task.status_changed",
+        source: "api",
+        status: body.status,
+        route: `/api/tasks/${taskId}/status`,
+        httpMethod: "PATCH",
+        entityType: "task",
+        entityId: task.id,
+        value: task.completedQuantity,
+        requestId: req.requestId ?? null,
+        traceId: req.traceId ?? null,
+        metadata: {
+          plannedQuantity: task.plannedQuantity,
+          completedQuantity: task.completedQuantity
+        }
+      });
     });
 
     return res.json({

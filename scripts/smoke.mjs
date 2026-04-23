@@ -230,6 +230,7 @@ const createdSku = await postJson(
 ensure(typeof createdSku.payload.id === "string", "Smoke SKU creation did not return SKU id");
 
 const inboundSkuId = createdSku.payload.id;
+const smokeDocumentNumber = `SMK-DOC-${Date.now().toString(36).toUpperCase()}`;
 const receiptResult = await postJson(
   `${apiBaseUrl}/operations`,
   owner.token,
@@ -238,6 +239,9 @@ const receiptResult = await postJson(
     skuId: inboundSkuId,
     targetLocationId: receivingLocation.id,
     quantity: 7,
+    documentNumber: smokeDocumentNumber,
+    documentDate: "2026-04-23",
+    counterparty: "Smoke supplier",
     clientOperationId: crypto.randomUUID()
   },
   "Smoke receipt"
@@ -288,6 +292,43 @@ const inboundStorageTwo = inboundStock.find((row) => row.location.id === storage
 ensure(inboundReceiving?.quantity === 2, "Smoke inbound stock mismatch in receiving location");
 ensure(inboundStorageOne?.quantity === 3, "Smoke inbound stock mismatch in first storage location");
 ensure(inboundStorageTwo?.quantity === 2, "Smoke inbound stock mismatch in second storage location");
+
+const labelArtifact = await postJson(
+  `${apiBaseUrl}/labels`,
+  owner.token,
+  {
+    title: `Smoke labels ${inboundSuffix}`,
+    format: "A6",
+    skuIds: [inboundSkuId],
+    copies: 1
+  },
+  "Smoke label generation"
+);
+
+ensure(typeof labelArtifact.payload.id === "string", "Smoke label generation did not return artifact id");
+
+const listedArtifacts = await fetchJson(
+  `${apiBaseUrl}/artifacts?kind=label_pdf&limit=10`,
+  owner.token,
+  "Smoke artifact list"
+);
+ensure(
+  listedArtifacts.some((artifact) => artifact.id === labelArtifact.payload.id),
+  "Smoke artifact list does not contain the generated label file"
+);
+
+const labelDownloadResponse = await waitForResponse(
+  `${apiBaseUrl}/artifacts/${labelArtifact.payload.id}/download`,
+  {
+    headers: {
+      authorization: `Bearer ${owner.token}`
+    }
+  },
+  (response) => response.ok,
+  "Smoke label download"
+);
+const labelPdfBuffer = Buffer.from(await labelDownloadResponse.arrayBuffer());
+ensure(labelPdfBuffer.toString("utf-8", 0, 8) === "%PDF-1.4", "Smoke label artifact is not a PDF");
 
 const workerTask = await postJson(
   `${apiBaseUrl}/tasks`,
@@ -355,6 +396,266 @@ const workerPack = workerFlowStock.find((row) => row.location.id === stagingLoca
 ensure(workerStorageOne?.quantity === 1, "Smoke worker flow stock mismatch in pick source");
 ensure(workerPack?.quantity === 2, "Smoke worker flow stock mismatch in staging target");
 
+const offlineSyncTask = await postJson(
+  `${apiBaseUrl}/tasks`,
+  owner.token,
+  {
+    type: "pick",
+    title: `Оффлайн sync ${inboundSuffix}`,
+    note: "Smoke offline sync flow",
+    priority: "high",
+    skuId: inboundSkuId,
+    sourceLocationId: storageLocations[0].id,
+    targetLocationId: stagingLocation.id,
+    plannedQuantity: 1,
+    assignedTo: worker.user.id
+  },
+  "Smoke offline sync task creation"
+);
+
+const syncBatch = await postJson(
+  `${apiBaseUrl}/sync/batches`,
+  worker.token,
+  {
+    batchId: crypto.randomUUID(),
+    checkpoint: 0,
+    device: {
+      id: crypto.randomUUID(),
+      name: "Smoke PWA Worker",
+      platform: "web",
+      appVersion: "0.3.0-smoke"
+    },
+    events: [
+      {
+        clientEventId: crypto.randomUUID(),
+        sequence: 1,
+        kind: "task.status.update",
+        payload: {
+          taskId: offlineSyncTask.payload.id,
+          status: "in_progress"
+        }
+      },
+      {
+        clientEventId: crypto.randomUUID(),
+        sequence: 2,
+        kind: "operation.execute",
+        payload: {
+          type: "pick",
+          taskId: offlineSyncTask.payload.id,
+          barcode: inboundSuffix,
+          quantity: 1,
+          clientOperationId: crypto.randomUUID()
+        }
+      }
+    ]
+  },
+  "Smoke offline sync batch"
+);
+
+ensure(syncBatch.payload.summary?.acked === 2, "Smoke offline sync batch did not ack both events");
+
+const syncHistory = await fetchJson(
+  `${apiBaseUrl}/sync/batches?limit=5`,
+  owner.token,
+  "Smoke sync history"
+);
+ensure(syncHistory.some((batch) => batch.id === syncBatch.payload.batchId), "Smoke sync history does not contain the latest batch");
+
+const stockAfterSync = await fetchJson(
+  `${apiBaseUrl}/stock?search=${encodeURIComponent(inboundSuffix)}`,
+  owner.token,
+  "Smoke sync adjusted stock"
+);
+const syncSource = stockAfterSync.find((row) => row.location.id === storageLocations[0].id);
+const syncPack = stockAfterSync.find((row) => row.location.id === stagingLocation.id);
+ensure(syncSource?.quantity === 0, "Smoke sync flow did not reduce the source balance");
+ensure(syncPack?.quantity === 3, "Smoke sync flow did not increase the staging balance");
+
+const inventorySession = await postJson(
+  `${apiBaseUrl}/inventory/sessions`,
+  owner.token,
+  {
+    title: `Smoke inventory ${inboundSuffix}`,
+    note: "Smoke reconciliation flow",
+    sessionType: "cycle",
+    scopeKind: "skus",
+    skuIds: [inboundSkuId]
+  },
+  "Smoke inventory session creation"
+);
+
+ensure(typeof inventorySession.payload.id === "string", "Smoke inventory session creation did not return session id");
+
+const inventorySessionId = inventorySession.payload.id;
+
+const startedInventory = await postJson(
+  `${apiBaseUrl}/inventory/sessions/${inventorySessionId}/start`,
+  owner.token,
+  {},
+  "Smoke inventory session start"
+);
+
+ensure(startedInventory.response.status === 200, "Smoke inventory session did not start");
+
+const inventoryDetail = await fetchJson(
+  `${apiBaseUrl}/inventory/sessions/${inventorySessionId}`,
+  owner.token,
+  "Smoke inventory session detail"
+);
+
+ensure(Array.isArray(inventoryDetail.lines) && inventoryDetail.lines.length >= 1, "Smoke inventory session has no prepared lines");
+
+const discrepancyTarget =
+  inventoryDetail.lines.find((line) => line.location.id === storageLocations[1].id) ?? inventoryDetail.lines[0];
+
+const countedLine = await postJson(
+  `${apiBaseUrl}/inventory/sessions/${inventorySessionId}/lines/${discrepancyTarget.id}/count`,
+  owner.token,
+  {
+    countedQuantity: discrepancyTarget.systemQuantity + 1,
+    note: "Smoke discrepancy"
+  },
+  "Smoke inventory line count"
+);
+
+ensure(countedLine.response.status === 200, "Smoke inventory line count did not succeed");
+
+const closedInventory = await postJson(
+  `${apiBaseUrl}/inventory/sessions/${inventorySessionId}/close`,
+  owner.token,
+  {},
+  "Smoke inventory session close"
+);
+
+ensure(closedInventory.response.status === 200, "Smoke inventory session did not close");
+
+const discrepancyFeed = await fetchJson(
+  `${apiBaseUrl}/inventory/discrepancies`,
+  owner.token,
+  "Smoke discrepancy feed"
+);
+
+const smokeDiscrepancy = discrepancyFeed.find((line) => line.sessionId === inventorySessionId);
+ensure(smokeDiscrepancy, "Smoke discrepancy feed does not contain the closed session");
+ensure(smokeDiscrepancy.deltaQuantity === 1, "Smoke discrepancy delta is unexpected");
+
+const stockAfterInventory = await fetchJson(
+  `${apiBaseUrl}/stock?search=${encodeURIComponent(inboundSuffix)}`,
+  owner.token,
+  "Smoke inventory adjusted stock"
+);
+const discrepancyLocationStock = stockAfterInventory.find((row) => row.location.id === discrepancyTarget.location.id);
+ensure(
+  discrepancyLocationStock?.quantity === discrepancyTarget.systemQuantity + 1,
+  "Smoke inventory close did not apply the adjustment to stock"
+);
+
+const auditFiltered = await fetchJson(
+  `${apiBaseUrl}/audit?actorUserId=${owner.user.id}&action=created&skuQuery=${encodeURIComponent(inboundSuffix)}&documentNumber=${encodeURIComponent(smokeDocumentNumber)}`,
+  owner.token,
+  "Smoke filtered audit"
+);
+ensure(Array.isArray(auditFiltered) && auditFiltered.length >= 1, "Smoke filtered audit did not return rows");
+ensure(
+  auditFiltered.some((row) => row.entityType === "movement" && row.documentNumber === smokeDocumentNumber),
+  "Smoke filtered audit does not contain the documented movement"
+);
+
+await patchJson(
+  `${apiBaseUrl}/integrations/onec/endpoint`,
+  owner.token,
+  {
+    status: "active",
+    baseUrl: null,
+    settings: {
+      transport: "mock",
+      autoRetryLimit: 1,
+      paths: {
+        factsExport: "/exchange/facts",
+        catalogImport: "/catalog/import",
+        documentImport: "/documents/import"
+      }
+    }
+  },
+  "Smoke 1C endpoint config"
+);
+
+const onecSuffix = `1C-${Date.now().toString(36).toUpperCase()}`;
+const onecBarcode = `46071111${Date.now().toString().slice(-5)}`;
+const onecCatalogJob = await postJson(
+  `${apiBaseUrl}/integrations/onec/catalog`,
+  owner.token,
+  {
+    items: [
+      {
+        Ref: `CAT-${onecSuffix}`,
+        Code: onecSuffix,
+        EAN13: onecBarcode,
+        Description: `Smoke 1C ${onecSuffix}`,
+        Unit: "шт",
+        MinBalance: 2
+      }
+    ]
+  },
+  "Smoke 1C catalog import"
+);
+
+ensure(onecCatalogJob.payload.status === "completed", "Smoke 1C catalog import did not complete");
+ensure(onecCatalogJob.payload.responsePayload?.summary?.accepted === 1, "Smoke 1C catalog import did not accept the SKU");
+
+const onecImportedSkuId = onecCatalogJob.payload.responsePayload?.imported?.[0]?.skuId;
+ensure(typeof onecImportedSkuId === "string", "Smoke 1C catalog import did not return imported sku id");
+
+const exchangeSince = new Date().toISOString();
+const onecReceipt = await postJson(
+  `${apiBaseUrl}/operations`,
+  owner.token,
+  {
+    type: "receive",
+    skuId: onecImportedSkuId,
+    targetLocationId: receivingLocation.id,
+    quantity: 1,
+    documentNumber: `1C-DOC-${onecSuffix}`,
+    documentDate: "2026-04-23",
+    counterparty: "Smoke 1C supplier",
+    clientOperationId: crypto.randomUUID()
+  },
+  "Smoke 1C receipt"
+);
+
+ensure(onecReceipt.response.status === 201, "Smoke 1C receipt did not create a movement");
+
+const onecExportJob = await postJson(
+  `${apiBaseUrl}/integrations/onec/facts/export`,
+  owner.token,
+  {
+    since: exchangeSince,
+    limit: 20,
+    includeInventoryAdjustments: true
+  },
+  "Smoke 1C fact export"
+);
+
+ensure(onecExportJob.payload.status === "completed", "Smoke 1C fact export did not complete");
+ensure(
+  Number(onecExportJob.payload.responsePayload?.summary?.factsSent ?? 0) >= 1,
+  "Smoke 1C fact export did not include any facts"
+);
+
+const integrationJobs = await fetchJson(
+  `${apiBaseUrl}/integrations/jobs?limit=5`,
+  owner.token,
+  "Smoke integration jobs"
+);
+ensure(
+  integrationJobs.some((job) => job.id === onecCatalogJob.payload.id && job.status === "completed"),
+  "Smoke integration jobs do not contain the 1C catalog import job"
+);
+ensure(
+  integrationJobs.some((job) => job.id === onecExportJob.payload.id && job.status === "completed"),
+  "Smoke integration jobs do not contain the 1C fact export job"
+);
+
 console.log("Smoke verification passed.");
 console.log(
   JSON.stringify(
@@ -378,6 +679,31 @@ console.log(
         completedTaskVisible: workerCompletedTasks.length,
         sourceAfterPick: workerStorageOne?.quantity ?? 0,
         stagingAfterPick: workerPack?.quantity ?? 0
+      },
+      syncFlow: {
+        batchId: syncBatch.payload.batchId,
+        acked: syncBatch.payload.summary?.acked ?? 0,
+        sourceAfterSync: syncSource?.quantity ?? 0,
+        stagingAfterSync: syncPack?.quantity ?? 0
+      },
+      inventoryFlow: {
+        sessionId: inventorySessionId,
+        discrepancyDelta: smokeDiscrepancy?.deltaQuantity ?? 0,
+        adjustedQuantity: discrepancyLocationStock?.quantity ?? 0
+      },
+      labels: {
+        artifactId: labelArtifact.payload.id,
+        sizeBytes: labelPdfBuffer.byteLength
+      },
+      auditFilters: {
+        rows: auditFiltered.length,
+        documentNumber: smokeDocumentNumber
+      },
+      onecExchange: {
+        catalogJobId: onecCatalogJob.payload.id,
+        exportJobId: onecExportJob.payload.id,
+        importedSkuId: onecImportedSkuId,
+        factsSent: onecExportJob.payload.responsePayload?.summary?.factsSent ?? 0
       }
     },
     null,

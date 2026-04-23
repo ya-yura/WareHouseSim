@@ -22,6 +22,8 @@ export type AuthUser = z.infer<typeof tokenSchema>;
 export interface AuthenticatedRequest extends Request {
   user?: AuthUser;
   requestId?: string;
+  traceId?: string;
+  requestStartedAt?: number;
 }
 
 export function signToken(payload: AuthUser) {

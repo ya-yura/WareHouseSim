@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, LocationItem, StockItem } from "../lib/api";
 import { useSession } from "../lib/session";
+import { InventorySessionsPanel } from "../components/InventorySessionsPanel";
 
 export function StockPage() {
   const { user } = useSession();
@@ -109,6 +110,8 @@ export function StockPage() {
       </section>
 
       {error ? <div className="notice error">{error}</div> : null}
+
+      {user?.role !== "worker" ? <InventorySessionsPanel onInventoryApplied={load} /> : null}
 
       <section className="surface-card">
         {loading ? (

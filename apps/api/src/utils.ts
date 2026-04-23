@@ -50,6 +50,17 @@ export function forbidden(message: string, details?: unknown) {
   return error;
 }
 
+export function tooManyRequests(message: string, details?: unknown) {
+  const error = new Error(message) as Error & {
+    status?: number;
+    details?: unknown;
+  };
+
+  error.status = 429;
+  error.details = details;
+  return error;
+}
+
 export function getCookieValue(cookieHeader: string | undefined, name: string) {
   if (!cookieHeader) {
     return null;

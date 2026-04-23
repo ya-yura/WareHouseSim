@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
+import { api } from "../lib/api";
 import { useSession } from "../lib/session";
 
 type ShellNotificationTone = "neutral" | "success" | "warning" | "danger";
@@ -32,6 +33,7 @@ function nowIso() {
 
 function mapApiPathToSection(path: string) {
   if (path.startsWith("/dashboard")) return "Сегодня";
+  if (path.startsWith("/analytics")) return "Аналитика";
   if (path.startsWith("/tasks")) return "Операции";
   if (path.startsWith("/worker")) return "Исполнение";
   if (path.startsWith("/stock")) return "Остатки";
@@ -69,6 +71,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         ]
       : [
           { to: "/", label: "Сегодня", shortLabel: "Дом", caption: "Приоритеты, риски и следующие действия за 15 секунд" },
+          { to: "/analytics", label: "Аналитика", shortLabel: "BI", caption: "Срезы по usage, API, sync, интеграциям и команде" },
           { to: "/tasks", label: "Операции", shortLabel: "Задачи", caption: "Все задания смены и управление потоком" },
           { to: "/worker", label: "Исполнение", shortLabel: "Работа", caption: "Мобильный сценарий для склада и приемки" },
           { to: "/stock", label: "Остатки", shortLabel: "Остатки", caption: "Где и сколько лежит прямо сейчас" },
@@ -117,6 +120,23 @@ export function AppShell({ children }: { children: ReactNode }) {
       at: nowIso()
     });
   }, [user?.role]);
+
+  useEffect(() => {
+    if (!user || location.pathname === "/login") {
+      return;
+    }
+
+    void api.trackAnalyticsEvent({
+      category: "ux",
+      eventName: "page.view",
+      route: location.pathname,
+      pageKey: currentItem?.label ?? location.pathname,
+      metadata: {
+        title: currentItem?.label ?? location.pathname,
+        caption: currentItem?.caption ?? null
+      }
+    }).catch(() => undefined);
+  }, [currentItem?.caption, currentItem?.label, location.pathname, user?.id]);
 
   useEffect(() => {
     const goOnline = () => {

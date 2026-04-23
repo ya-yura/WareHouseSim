@@ -1,0 +1,66 @@
+name: Staging Deploy
+
+on:
+  workflow_dispatch:
+
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build images and run verify
+        shell: bash
+        env:
+          JWT_SECRET: ${{ secrets.SKLAD_START_JWT_SECRET }}
+          METRICS_TOKEN: ${{ secrets.SKLAD_START_METRICS_TOKEN }}
+        run: |
+          if [[ -z "$JWT_SECRET" ]]; then
+            export NODE_ENV=development
+            export JWT_SECRET=staging-placeholder-sklad-start-jwt-secret
+            echo "JWT secret is not configured for staging workflow, running verify in development mode only."
+          else
+            export NODE_ENV=production
+          fi
+
+          npm run verify
+
+      - name: Prepare deploy bundle
+        run: docker compose config > staging-compose.rendered.yml
+
+      - name: Optional staging deploy
+        shell: bash
+        env:
+          STAGING_HOST: ${{ secrets.SKLAD_START_STAGING_HOST }}
+          STAGING_USER: ${{ secrets.SKLAD_START_STAGING_USER }}
+          STAGING_PATH: ${{ secrets.SKLAD_START_STAGING_PATH }}
+          STAGING_SSH_KEY: ${{ secrets.SKLAD_START_STAGING_SSH_KEY }}
+        run: |
+          if [[ -z "$STAGING_HOST" || -z "$STAGING_USER" || -z "$STAGING_PATH" || -z "$STAGING_SSH_KEY" ]]; then
+            echo "Staging secrets are not configured, skipping deploy."
+            exit 0
+          fi
+
+          mkdir -p ~/.ssh
+          echo "$STAGING_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$STAGING_HOST" >> ~/.ssh/known_hosts
+
+          scp staging-compose.rendered.yml "$STAGING_USER@$STAGING_HOST:$STAGING_PATH/docker-compose.yml"
+          ssh "$STAGING_USER@$STAGING_HOST" "cd $STAGING_PATH && docker compose pull && docker compose up -d"
+
+      - name: Docker compose down
+        if: always()
+        run: docker compose down -v

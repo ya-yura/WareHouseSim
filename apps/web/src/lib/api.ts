@@ -92,6 +92,130 @@ export interface DashboardData {
   }>;
 }
 
+export interface AnalyticsOverview {
+  generatedAt: string;
+  filters: {
+    applied: AnalyticsFilters;
+    options: {
+      roles: Role[];
+      categories: string[];
+      taskTypes: Array<"receive" | "putaway" | "pick" | "count" | "transfer">;
+      operationTypes: Array<"receive" | "putaway" | "pick" | "count" | "transfer">;
+      sources: Array<"web" | "mobile" | "api" | "system">;
+      routes: string[];
+      users: Array<{
+        id: string;
+        fullName: string;
+        role: Role;
+      }>;
+    };
+  };
+  summary: {
+    totalEvents: number;
+    activeUsers: number;
+    apiRequests: number;
+    apiErrors: number;
+    apiSuccessRate: number;
+    avgRequestMs: number;
+    operationsExecuted: number;
+    taskEvents: number;
+    syncEvents: number;
+    syncFailures: number;
+    syncSuccessRate: number;
+    integrationEvents: number;
+    integrationFailures: number;
+    integrationSuccessRate: number;
+    pageViews: number;
+  };
+  liveSnapshot: {
+    openTasks: number;
+    inProgressTasks: number;
+    completedToday: number;
+    discrepancyLines: number;
+    negativeBalances: number;
+    failedSyncBatches: number;
+    processedSyncBatches: number;
+    deadLetterJobs: number;
+    failedIntegrationJobs: number;
+    generatedLabels: number;
+    activeDevices: number;
+  };
+  alerts: Array<{
+    id: string;
+    tone: "neutral" | "warning" | "danger";
+    title: string;
+    description: string;
+  }>;
+  timeline: Array<{
+    bucket: string;
+    totalEvents: number;
+    activeUsers: number;
+    requests: number;
+    errors: number;
+    operations: number;
+    pageViews: number;
+  }>;
+  routePerformance: Array<{
+    route: string;
+    method: string;
+    requestCount: number;
+    avgDurationMs: number;
+    maxDurationMs: number;
+    errorRate: number;
+  }>;
+  categoryBreakdown: Array<{
+    category: string;
+    eventName: string;
+    eventsCount: number;
+    uniqueUsers: number;
+  }>;
+  pageUsage: Array<{
+    pageKey: string;
+    views: number;
+    uniqueViewers: number;
+  }>;
+  teamActivity: Array<{
+    userId: string | null;
+    fullName: string;
+    role: Role | "system";
+    totalEvents: number;
+    operationsExecuted: number;
+    taskUpdates: number;
+    pageViews: number;
+    lastSeenAt: string | null;
+  }>;
+  heatmap: Array<{
+    weekday: number;
+    hour: number;
+    eventsCount: number;
+  }>;
+}
+
+export interface AnalyticsFilters {
+  dateFrom?: string;
+  dateTo?: string;
+  actorRole?: Role;
+  actorUserId?: string;
+  category?: string;
+  source?: "web" | "mobile" | "api" | "system";
+  taskType?: "receive" | "putaway" | "pick" | "count" | "transfer";
+  operationType?: "receive" | "putaway" | "pick" | "count" | "transfer";
+  route?: string;
+  status?: string;
+}
+
+export interface AnalyticsClientEventPayload {
+  category: "ux" | "custom" | "catalog" | "report";
+  eventName: string;
+  status?: string;
+  route?: string;
+  pageKey?: string;
+  taskType?: "receive" | "putaway" | "pick" | "count" | "transfer";
+  operationType?: "receive" | "putaway" | "pick" | "count" | "transfer";
+  value?: number;
+  metadata?: Record<string, unknown>;
+}
+
 export interface BarcodeItem {
   code: string;
   kind: "ean13" | "ean8" | "code128" | "custom";
@@ -211,6 +335,69 @@ export interface StockItem {
   location: LocationItem;
 }
 
+export type InventoryScopeKind = "all" | "locations" | "skus" | "tasks";
+
+export interface InventorySessionSummary {
+  id: string;
+  title: string;
+  note: string;
+  sessionType: "full" | "cycle";
+  status: "draft" | "in_progress" | "paused" | "completed" | "cancelled";
+  scopeKind: InventoryScopeKind;
+  scope: {
+    locationIds?: string[];
+    skuIds?: string[];
+    taskIds?: string[];
+  };
+  scopeLabel: string;
+  startedAt: string | null;
+  closedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  createdByName: string | null;
+  closedByName: string | null;
+  summary: {
+    plannedLines: number;
+    countedLines: number;
+    discrepancyLines: number;
+    adjustedLines: number;
+  };
+}
+
+export interface InventorySessionLine {
+  id: string;
+  systemQuantity: number;
+  countedQuantity: number;
+  deltaQuantity: number;
+  isCounted: boolean;
+  countedAt: string | null;
+  note: string;
+  adjustmentMovementId: string | null;
+  countedByName: string | null;
+  sku: Pick<SkuItem, "id" | "skuCode" | "barcode" | "name" | "unit">;
+  location: Pick<LocationItem, "id" | "code" | "name">;
+}
+
+export interface InventorySessionDetail extends InventorySessionSummary {
+  lines: InventorySessionLine[];
+}
+
+export interface InventoryDiscrepancyItem {
+  id: string;
+  sessionId: string;
+  sessionTitle: string;
+  sessionType: "full" | "cycle";
+  systemQuantity: number;
+  countedQuantity: number;
+  deltaQuantity: number;
+  countedAt: string | null;
+  countedByName: string | null;
+  note: string;
+  adjustmentMovementId: string | null;
+  sku: Pick<SkuItem, "id" | "skuCode" | "barcode" | "name" | "unit">;
+  location: Pick<LocationItem, "id" | "code" | "name">;
+}
+
 export interface TaskItem {
   id: string;
   type: "receive" | "putaway" | "pick" | "count" | "transfer";
@@ -242,6 +429,89 @@ export interface AuditItem {
   details: Record<string, unknown>;
   createdAt: string;
   actorName: string | null;
+  actorUserId: string | null;
+  skuCode: string | null;
+  skuName: string | null;
+  documentNumber: string | null;
+}
+
+export interface ArtifactItem {
+  id: string;
+  kind: "label_pdf";
+  title: string;
+  filename: string;
+  mimeType: string;
+  status: "ready" | "failed";
+  byteSize: number;
+  metadata: Record<string, unknown>;
+  createdByName: string | null;
+  createdAt: string;
+  downloadedAt: string | null;
+}
+
+export interface ReportsOverview {
+  generatedAt: string;
+  summary: {
+    discrepancies: number;
+    pendingTasks: number;
+    negativeBalances: number;
+  };
+  discrepancies: Array<{
+    id: string;
+    sessionId: string;
+    sessionTitle: string;
+    sessionType: "full" | "cycle";
+    skuCode: string;
+    skuName: string;
+    unit: string;
+    locationCode: string;
+    systemQuantity: number;
+    countedQuantity: number;
+    deltaQuantity: number;
+    countedAt: string | null;
+  }>;
+  pendingTasks: Array<{
+    id: string;
+    type: TaskItem["type"];
+    status: TaskItem["status"];
+    priority: TaskItem["priority"];
+    title: string;
+    skuCode: string | null;
+    skuName: string | null;
+    assigneeName: string | null;
+    sourceLocationCode: string | null;
+    targetLocationCode: string | null;
+    plannedQuantity: number;
+    completedQuantity: number;
+    remainingQuantity: number;
+    updatedAt: string;
+    ageHours: number;
+  }>;
+  negativeBalances: Array<{
+    id: string;
+    skuCode: string;
+    skuName: string;
+    locationCode: string;
+    quantity: number;
+    updatedAt: string;
+  }>;
+}
+
+export interface AuditFilters {
+  limit?: number;
+  dateFrom?: string;
+  dateTo?: string;
+  actorUserId?: string;
+  action?: string;
+  skuQuery?: string;
+  documentNumber?: string;
+}
+
+export interface SyncDevicePayload {
+  id: string;
+  name: string;
+  platform: "web" | "android";
+  appVersion: string;
 }
 
 export interface WorkerBootstrap {
@@ -286,6 +556,144 @@ export interface OperationResponse {
     barcode: string;
     name: string;
   };
+}
+
+export type SyncEventPayload =
+  | {
+      clientEventId: string;
+      sequence: number;
+      kind: "operation.execute";
+      payload: OperationInput;
+    }
+  | {
+      clientEventId: string;
+      sequence: number;
+      kind: "task.status.update";
+      payload: {
+        taskId: string;
+        status: TaskItem["status"];
+      };
+    };
+
+export interface SyncBatchRequest {
+  batchId: string;
+  checkpoint: number;
+  device: SyncDevicePayload;
+  events: SyncEventPayload[];
+}
+
+export interface SyncBatchEventResult {
+  clientEventId: string;
+  sequence: number;
+  kind: SyncEventPayload["kind"];
+  status: "acked" | "replayed" | "conflict" | "retryable";
+  replayed: boolean;
+  errorCode: string | null;
+  errorMessage: string | null;
+  movementId: string | null;
+  taskState: {
+    id: string;
+    status: TaskItem["status"];
+    completedQuantity: number;
+    plannedQuantity: number;
+  } | null;
+  createdAt: string | null;
+}
+
+export interface SyncBatchResult {
+  batchId: string;
+  status: "processed" | "failed";
+  acknowledgedAt: string;
+  processedAt: string | null;
+  checkpoint: {
+    sent: number;
+    acknowledged: number;
+  };
+  summary: {
+    received: number;
+    acked: number;
+    replayed: number;
+    conflicts: number;
+    retryable: number;
+  };
+  events: SyncBatchEventResult[];
+  device: {
+    id: string;
+    name: string;
+    appVersion: string;
+    lastSeenAt: string;
+  };
+}
+
+export interface SyncBatchHistoryItem {
+  id: string;
+  status: "received" | "processing" | "processed" | "failed";
+  deviceName: string;
+  devicePlatform: "web" | "android";
+  appVersion: string;
+  checkpoint: number;
+  ackCheckpoint: number;
+  eventsCount: number;
+  summary: {
+    acked: number;
+    replayed: number;
+    conflicts: number;
+    retryable: number;
+  };
+  errorMessage: string | null;
+  errorCode: string | null;
+  receivedAt: string;
+  acknowledgedAt: string | null;
+  processedAt: string | null;
+  lastIssue: {
+    kind: string | null;
+    status: "conflict" | "retryable" | null;
+    message: string | null;
+    at: string | null;
+  } | null;
+}
+
+export interface OnecEndpointItem {
+  id: string;
+  name: string;
+  status: "active" | "inactive";
+  baseUrl: string | null;
+  settings: {
+    transport: "mock" | "http_service" | "odata";
+    autoRetryLimit: number;
+    paths: {
+      factsExport: string;
+      catalogImport: string;
+      documentImport: string;
+    };
+    fieldAliases: {
+      catalog: Record<string, string[]>;
+      document: Record<string, string[]>;
+    };
+  };
+  updatedAt: string;
+}
+
+export interface IntegrationJobItem {
+  id: string;
+  direction: "pull" | "push";
+  entityType: string;
+  status: "pending" | "processing" | "completed" | "failed" | "manual_retry";
+  attempts: number;
+  deadLetter: boolean;
+  lastError: string | null;
+  lastErrorCode: string | null;
+  createdAt: string;
+  updatedAt: string;
+  processedAt: string | null;
+  endpoint: {
+    id: string | null;
+    name: string | null;
+    status: "active" | "inactive" | null;
+  };
+  requestPayload: Record<string, unknown>;
+  responsePayload: Record<string, unknown>;
+  canRetry: boolean;
 }
 
 export interface SetupCompletionPayload {
@@ -346,6 +754,21 @@ function emitApiEvent(
 
 export function setApiToken(token: string | null) {
   authToken = token;
+}
+
+function buildQuery(
+  params?: { [key: string]: string | number | undefined | null }
+) {
+  const query = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== undefined && value !== null && value !== "") {
+      query.set(key, String(value));
+    }
+  }
+
+  const serialized = query.toString();
+  return serialized ? `?${serialized}` : "";
 }
 
 async function request<T>(path: string, init: RequestInit = {}) {
@@ -421,6 +844,15 @@ export const api = {
       body: JSON.stringify(payload)
     }),
   dashboard: () => request<DashboardData>("/dashboard"),
+  getAnalyticsOverview: (filters?: AnalyticsFilters) =>
+    request<AnalyticsOverview>(`/analytics${buildQuery(filters ? { ...filters } : undefined)}`),
+  downloadAnalyticsCsv: (filters?: AnalyticsFilters) =>
+    request<Blob>(`/analytics/export${buildQuery(filters ? { ...filters } : undefined)}`),
+  trackAnalyticsEvent: (payload: AnalyticsClientEventPayload) =>
+    request<{ ok: true }>("/analytics/events", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
   getWarehouse: () => request<WarehouseSettings>("/warehouse"),
   updateWarehouse: (payload: { name?: string; code?: string; timezone?: string }) =>
     request<WarehouseSettings>("/warehouse", {
@@ -531,27 +963,48 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(payload)
     }),
-  getStock: (params?: { search?: string; locationId?: string }) => {
-    const query = new URLSearchParams();
-    if (params?.search) {
-      query.set("search", params.search);
-    }
-    if (params?.locationId) {
-      query.set("locationId", params.locationId);
-    }
-    return request<StockItem[]>(`/stock${query.toString() ? `?${query.toString()}` : ""}`);
-  },
+  getStock: (params?: { search?: string; locationId?: string }) =>
+    request<StockItem[]>(`/stock${buildQuery(params)}`),
   downloadStockCsv: () => request<Blob>("/stock/export"),
-  getTasks: (params?: { status?: string; type?: string }) => {
-    const query = new URLSearchParams();
-    if (params?.status) {
-      query.set("status", params.status);
-    }
-    if (params?.type) {
-      query.set("type", params.type);
-    }
-    return request<TaskItem[]>(`/tasks${query.toString() ? `?${query.toString()}` : ""}`);
-  },
+  getInventorySessions: () => request<InventorySessionSummary[]>("/inventory/sessions"),
+  getInventorySession: (id: string) => request<InventorySessionDetail>(`/inventory/sessions/${id}`),
+  createInventorySession: (payload: {
+    title: string;
+    note?: string;
+    sessionType: InventorySessionSummary["sessionType"];
+    scopeKind: InventoryScopeKind;
+    locationIds?: string[];
+    skuIds?: string[];
+    taskIds?: string[];
+  }) =>
+    request<{ id: string }>("/inventory/sessions", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  startInventorySession: (id: string) =>
+    request<{ ok: true }>(`/inventory/sessions/${id}/start`, {
+      method: "POST"
+    }),
+  pauseInventorySession: (id: string) =>
+    request<{ ok: true }>(`/inventory/sessions/${id}/pause`, {
+      method: "POST"
+    }),
+  resumeInventorySession: (id: string) =>
+    request<{ ok: true }>(`/inventory/sessions/${id}/resume`, {
+      method: "POST"
+    }),
+  closeInventorySession: (id: string) =>
+    request<{ ok: true }>(`/inventory/sessions/${id}/close`, {
+      method: "POST"
+    }),
+  countInventoryLine: (sessionId: string, lineId: string, payload: { countedQuantity: number; note?: string }) =>
+    request<{ ok: true }>(`/inventory/sessions/${sessionId}/lines/${lineId}/count`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  getInventoryDiscrepancies: () => request<InventoryDiscrepancyItem[]>("/inventory/discrepancies"),
+  getTasks: (params?: { status?: string; type?: string }) =>
+    request<TaskItem[]>(`/tasks${buildQuery(params)}`),
   createTask: (payload: {
     type: TaskItem["type"];
     title: string;
@@ -576,7 +1029,65 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ status })
     }),
-  getAudit: () => request<AuditItem[]>("/audit"),
+  generateLabels: (payload: {
+    format: "A4" | "A6";
+    skuIds: string[];
+    copies: number;
+    title?: string;
+  }) =>
+    request<ArtifactItem>("/labels", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  getArtifacts: (params?: { kind?: ArtifactItem["kind"]; limit?: number }) =>
+    request<ArtifactItem[]>(`/artifacts${buildQuery(params)}`),
+  downloadArtifact: (id: string) => request<Blob>(`/artifacts/${id}/download`),
+  getAudit: (filters?: AuditFilters) =>
+    request<AuditItem[]>(`/audit${buildQuery(filters ? { ...filters } : undefined)}`),
+  downloadAuditCsv: (filters?: AuditFilters) =>
+    request<Blob>(`/audit/export${buildQuery(filters ? { ...filters } : undefined)}`),
+  getReportsOverview: () => request<ReportsOverview>("/reports/overview"),
+  downloadReportCsv: (kind: "discrepancies" | "pending_tasks" | "negative_balances") =>
+    request<Blob>(`/reports/${kind}/export`),
+  getOnecEndpoint: () => request<OnecEndpointItem>("/integrations/onec/endpoint"),
+  updateOnecEndpoint: (payload: {
+    name?: string;
+    status?: "active" | "inactive";
+    baseUrl?: string | null;
+    settings?: Partial<OnecEndpointItem["settings"]>;
+  }) =>
+    request<OnecEndpointItem>("/integrations/onec/endpoint", {
+      method: "PATCH",
+      body: JSON.stringify(payload)
+    }),
+  importOnecCatalog: (payload: { items: Array<Record<string, unknown>> }) =>
+    request<IntegrationJobItem>("/integrations/onec/catalog", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  importOnecDocuments: (payload: { items: Array<Record<string, unknown>> }) =>
+    request<IntegrationJobItem>("/integrations/onec/documents", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  exportOnecFacts: (payload: { since?: string; limit?: number; includeInventoryAdjustments?: boolean }) =>
+    request<IntegrationJobItem>("/integrations/onec/facts/export", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  getIntegrationJobs: (params?: { limit?: number; status?: IntegrationJobItem["status"] }) =>
+    request<IntegrationJobItem[]>(`/integrations/jobs${buildQuery(params)}`),
+  retryIntegrationJob: (id: string) =>
+    request<IntegrationJobItem>(`/integrations/jobs/${id}/retry`, {
+      method: "POST"
+    }),
+  postSyncBatch: (payload: SyncBatchRequest) =>
+    request<SyncBatchResult>("/sync/batches", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  getSyncBatches: (params?: { limit?: number; status?: SyncBatchHistoryItem["status"] }) =>
+    request<SyncBatchHistoryItem[]>(`/sync/batches${buildQuery(params)}`),
   getWorkerBootstrap: () => request<WorkerBootstrap>("/worker/bootstrap"),
   postOperation: (payload: OperationInput) =>
     request<OperationResponse>("/operations", {
